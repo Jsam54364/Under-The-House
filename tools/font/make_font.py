@@ -88,7 +88,7 @@ G = {
     "}": ["##...", "..#..", "..#..", "...#.", "..#..", "..#..", "##..."],
     # Game icons on Latin-1 code points, so they can be typed into any string:
     "¢": ["..#..", ".####", "#.#..", "#.#..", "#.#..", ".####", "..#.."],  # ¢ coin (cent sign)
-    "¤": [".....", "#####", "#.#.#", ".#.#.", "#.#.#", "#####", "....."],  # ¤ ticket
+    "¤": [".....", "#####", "#...#", "#.#.#", "#...#", "#####", "....."],  # ¤ ticket
     "•": [".....", ".###.", "#####", "#####", "#####", ".###.", "....."],  # • play token
     "×": [".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "....."],  # × times
     "♥": [".....", ".#.#.", "#####", "#####", ".###.", "..#..", "....."],  # ♥
@@ -107,19 +107,20 @@ def glyph_name(ch):
     return "space" if ch == " " else "uni%04X" % ord(ch)
 
 
-def draw(rows):
+def draw(rows, px=PX):
     pen = TTGlyphPen(None)
+    top = 7 * PX
     for r, row in enumerate(rows):
-        # Row 0 is the top row; rows 0-6 sit above the baseline.
-        y1 = (7 - r) * PX
-        y0 = y1 - PX
+        # Row 0 is the top row; the first 7*PX units sit above the baseline.
+        y1 = top - r * px
+        y0 = y1 - px
         c = 0
         while c < len(row):
             if row[c] == "#":
                 start = c
                 while c < len(row) and row[c] == "#":
                     c += 1
-                x0, x1 = start * PX, c * PX
+                x0, x1 = start * px, c * px
                 # Clockwise outer contour (TrueType convention).
                 pen.moveTo((x0, y0))
                 pen.lineTo((x0, y1))
@@ -131,8 +132,19 @@ def draw(rows):
     return pen.glyph()
 
 
-def main():
-    out = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "fonts", "debtor.ttf")
+def bold(rows):
+    """Chunky variant on a half-pixel grid: double every pixel, then thicken each stroke
+    by one half-pixel to the right. Strokes become 1.5 px, gaps never close."""
+    out = []
+    for row in rows:
+        dbl = "".join(ch * 2 for ch in row) + "."
+        thick = "".join("#" if (dbl[i] == "#" or (i > 0 and dbl[i - 1] == "#")) else "." for i in range(len(dbl)))
+        out.append(thick)
+        out.append(thick)
+    return out
+
+
+def build(path, family, transform=None, advance=ADVANCE):
     chars = list(G.keys())
     order = [".notdef"] + [glyph_name(c) for c in chars]
     cmap = {}
@@ -141,23 +153,30 @@ def main():
         if c.isalpha() and c.isupper() and len(c) == 1 and ord(c) < 128:
             cmap[ord(c.lower())] = glyph_name(c)
     glyphs = {".notdef": draw(["#####", "#...#", "#...#", "#...#", "#...#", "#...#", "#####"])}
-    metrics = {".notdef": (ADVANCE, 0)}
+    metrics = {".notdef": (advance, 0)}
     for c in chars:
-        glyphs[glyph_name(c)] = draw(G[c])
-        metrics[glyph_name(c)] = (ADVANCE, 0)
-
+        rows = G[c] if transform is None else transform(G[c])
+        glyphs[glyph_name(c)] = draw(rows, PX if transform is None else PX // 2)
+        metrics[glyph_name(c)] = (advance, 0)
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(order)
     fb.setupCharacterMap(cmap)
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=ASCENT, descent=-DESCENT)
-    fb.setupNameTable({"familyName": "Debtor", "styleName": "Regular"})
+    fb.setupNameTable({"familyName": family, "styleName": "Regular"})
     fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=-DESCENT, usWinAscent=ASCENT, usWinDescent=DESCENT,
                 sTypoLineGap=100)
     fb.setupPost()
-    fb.save(out)
-    print("wrote", os.path.abspath(out), len(chars), "glyphs")
+    fb.save(path)
+    print("wrote", os.path.abspath(path), len(chars), "glyphs")
+
+
+def main():
+    d = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "fonts")
+    build(os.path.join(d, "debtor.ttf"), "Debtor")
+    # Bold: 6-pixel glyphs on a 7-pixel advance. Used for everything you need to read.
+    build(os.path.join(d, "debtor_bold.ttf"), "Debtor Bold", bold, 13 * PX // 2)
 
 
 if __name__ == "__main__":

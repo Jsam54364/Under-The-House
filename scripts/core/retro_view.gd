@@ -1,11 +1,18 @@
 class_name RetroView
 extends Control
-## Renders the 3D world into a tiny SubViewport (~426x240) and upscales it by a whole
-## number with nearest sampling, through the post shader (15-bit colour, Bayer dither,
-## vignette, scanlines). The scale is picked from the physical window height so every
-## low-res pixel maps to an exact block of screen pixels.
+## Renders the 3D world into a low-res SubViewport and upscales it by a whole number with
+## nearest sampling, through the post shader (15-bit colour, dither grain, vignette,
+## scanlines). The scale is picked from the physical window height so every low-res
+## pixel maps to an exact block of screen pixels.
+##   CRISP   ~540 lines (default): pixel textures, readable text, like CloverPit
+##   CLASSIC ~360 lines
+##   CHUNKY  ~240 lines: full PS1
+## Vertex wobble snaps to its own coarser grid so it stays PS1-ish at any resolution.
 
-var target_height := 240.0
+const PIXEL_MODES := [540.0, 360.0, 240.0]
+const PIXEL_NAMES := ["CRISP", "CLASSIC", "CHUNKY"]
+var target_height := 540.0
+var wobble := 1.0
 const POST_SHADER := preload("res://shaders/post_retro.gdshader")
 
 var viewport: SubViewport
@@ -60,12 +67,19 @@ func _resize() -> void:
 	var size := Vector2i(int(ceil(win.x / pixel_scale)), int(ceil(win.y / pixel_scale)))
 	viewport.size = size
 	post.set_shader_parameter("low_res", Vector2(size))
-	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(size))
+	_apply_snap()
 
 
-## 240 lines (default, the PS1 look) or 360 lines (sharper, less shimmer far away).
-func set_hi_res(on: bool) -> void:
-	target_height = 360.0 if on else 240.0
+## Vertices snap to a ~300-line grid when wobble is on, else to the render pixel.
+func _apply_snap() -> void:
+	var size := Vector2(viewport.size)
+	var grid := size * (300.0 / size.y) if wobble > 0.0 else size
+	RenderingServer.global_shader_parameter_set("ps1_res", grid)
+	RenderingServer.global_shader_parameter_set("ps1_jitter", 1.0)
+
+
+func set_pixel_mode(i: int) -> void:
+	target_height = PIXEL_MODES[clampi(i, 0, PIXEL_MODES.size() - 1)]
 	if viewport:
 		_resize()
 
@@ -75,7 +89,9 @@ func set_scanlines(on: bool) -> void:
 
 
 func set_jitter(amount: float) -> void:
-	RenderingServer.global_shader_parameter_set("ps1_jitter", amount)
+	wobble = amount
+	if viewport:
+		_apply_snap()
 
 
 ## Brief additive flash (light surges, big wins).

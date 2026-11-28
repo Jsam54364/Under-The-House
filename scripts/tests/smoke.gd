@@ -230,6 +230,14 @@ func _test_game_scene() -> void:
 		await get_tree().process_frame
 		t += 1.0 / 60.0
 	check(GameState.plays_left == plays_now - 1, "lever tap spent a play")
+	plays_now = GameState.plays_left
+	main.tap_at(_screen_pos(main, main.slots.buttons[&"BtnSpin"].global_position))
+	check(GameState.busy, "tapping the big SPIN button pulls")
+	t = 0.0
+	while GameState.busy and t < 20.0:
+		await get_tree().process_frame
+		t += 1.0 / 60.0
+	check(GameState.plays_left == plays_now - 1, "SPIN tap spent a play")
 	var bet_before := GameState.slot_bet
 	GameState.add_coins(100)
 	main.tap_at(_screen_pos(main, main.slots.buttons[&"BtnBetUp"].global_position))

@@ -1,6 +1,6 @@
 class_name SlotScreen
 extends Node2D
-## The slot machine's CRT, drawn into a 192x128 SubViewport: five reel strips that
+## The slot machine's CRT, drawn into a 384x256 SubViewport: five reel strips that
 ## scroll, slow down and thunk to a stop one by one, then winning lines blink in turn
 ## with their payouts, and the win total rolls up.
 
@@ -8,13 +8,14 @@ signal reel_stopped(col: int)
 signal all_stopped
 signal reel_ticked
 
-const W := 192
-const H := 128
-const CELL := 28
+const W := 384
+const H := 256
+const CELL := 52
+const SYM := 40
 const COLS := 5
 const ROWS := 3
-const X0 := 26
-const Y0 := 15
+const X0 := 62
+const Y0 := 42
 const AMBER := Color(1.0, 0.7, 0.22)
 const AMBER_DIM := Color(0.42, 0.25, 0.07)
 const BG := Color(0.035, 0.02, 0.015)
@@ -54,7 +55,7 @@ var idle_attract := true
 func setup(cfg: SlotConfig, tex: Texture2D) -> void:
 	config = cfg
 	atlas = tex
-	font = load("res://assets/fonts/debtor.ttf")
+	font = load("res://assets/fonts/debtor_bold.ttf")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	grid = SlotLogic.roll(config, rng)
@@ -169,31 +170,31 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, W, H), BG)
 	# Faint phosphor grid.
 	for y in range(0, H, 4):
-		draw_line(Vector2(0, y), Vector2(W, y), Color(0.08, 0.04, 0.02), 1.0)
+		draw_line(Vector2(0, y), Vector2(W, y), Color(0.08, 0.04, 0.02), 2.0)
 	# Header: coins in hand and the bet.
-	_text("HAND %s¢" % Fmt.coins(hand), Vector2(6, 10), AMBER, 10)
+	_text("HAND %s¢" % Fmt.coins(hand), Vector2(12, 30), AMBER, 20)
 	var bet_txt := "BET %s¢" % Fmt.coins(bet)
-	_text(bet_txt, Vector2(W - 6 - _width(bet_txt, 10), 10), AMBER, 10)
+	_text(bet_txt, Vector2(W - 12 - _width(bet_txt, 20), 30), AMBER, 20)
 	# Footer: plays left as lamps, and the last win.
-	_text("PLAYS", Vector2(6, H - 4), AMBER_DIM, 10)
+	_text("PLAYS", Vector2(12, H - 8), AMBER_DIM, 20)
 	for i in plays_max:
-		draw_rect(Rect2(38 + i * 6, H - 10, 4, 5), AMBER if i < plays else Color(0.18, 0.1, 0.04))
+		draw_rect(Rect2(92 + i * 14, H - 22, 10, 14), AMBER if i < plays else Color(0.18, 0.1, 0.04))
 	var win_txt := "WIN %s¢" % Fmt.coins(int(round(win_shown)))
-	_text(win_txt, Vector2(W - 6 - _width(win_txt, 10), H - 4), AMBER if win_shown > 0 else AMBER_DIM, 10)
+	_text(win_txt, Vector2(W - 12 - _width(win_txt, 20), H - 8), AMBER if win_shown > 0 else AMBER_DIM, 20)
 	# Reel frames.
-	var frame := Rect2(X0 - 3, Y0 - 3, COLS * CELL + 6, ROWS * CELL + 6)
-	draw_rect(frame, AMBER_DIM, false, 1.0)
+	var frame := Rect2(X0 - 5, Y0 - 5, COLS * CELL + 10, ROWS * CELL + 10)
+	draw_rect(frame, AMBER_DIM, false, 2.0)
 	for c in COLS:
 		var x := X0 + c * CELL
-		draw_rect(Rect2(x, Y0, CELL - 1, ROWS * CELL), Color(0.08, 0.05, 0.035))
+		draw_rect(Rect2(x, Y0, CELL - 2, ROWS * CELL), Color(0.08, 0.05, 0.035))
 		_draw_reel(c, x)
 	for c in range(1, COLS):
-		draw_line(Vector2(X0 + c * CELL - 1, Y0), Vector2(X0 + c * CELL - 1, Y0 + ROWS * CELL), Color(0, 0, 0), 1.0)
+		draw_line(Vector2(X0 + c * CELL - 1, Y0), Vector2(X0 + c * CELL - 1, Y0 + ROWS * CELL), Color(0, 0, 0), 2.0)
 	# Pay-line markers on the sides.
 	for r in ROWS:
 		var y := Y0 + r * CELL + CELL / 2
-		draw_rect(Rect2(X0 - 9, y - 2, 4, 4), AMBER_DIM)
-		draw_rect(Rect2(X0 + COLS * CELL + 5, y - 2, 4, 4), AMBER_DIM)
+		draw_rect(Rect2(X0 - 18, y - 4, 8, 8), AMBER_DIM)
+		draw_rect(Rect2(X0 + COLS * CELL + 10, y - 4, 8, 8), AMBER_DIM)
 	_draw_highlight()
 	# Message line.
 	var msg := message
@@ -202,7 +203,7 @@ func _draw() -> void:
 	elif idle_attract:
 		msg = ""
 	if msg != "":
-		_text(msg, Vector2((W - _width(msg, 10)) / 2, H - 15), message_color, 10)
+		_text(msg, Vector2((W - _width(msg, 20)) / 2, H - 32), message_color, 20)
 	if void_flash > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(0.6, 0.0, 0.25, void_flash * 0.45))
 
@@ -222,7 +223,8 @@ func _draw_reel(c: int, x: float) -> void:
 		if y < Y0 - CELL or y > Y0 + ROWS * CELL:
 			continue
 		var sym: int = strip[idx]
-		var dst := Rect2(x + 4, y + 4, 20, 20)
+		var off := (CELL - 2 - SYM) / 2.0
+		var dst := Rect2(x + off, y + (CELL - SYM) / 2.0, SYM, SYM)
 		var src := Rect2(config.symbols[sym].atlas_index * 20, 0, 20, 20)
 		var col := Color.WHITE
 		var cell := Vector2i(c, ROWS - 1 - r)
@@ -231,12 +233,12 @@ func _draw_reel(c: int, x: float) -> void:
 		if not spinning() and cursed_pulse and config.symbols[sym].cursed:
 			var k := 0.6 + 0.4 * sin(_time * 18.0)
 			col = Color(1.0, k, 1.0)
-			dst = dst.grow(1.0 + sin(_time * 18.0))
+			dst = dst.grow(2.0 + 2.0 * sin(_time * 18.0))
 		if blur:
 			col.a = 0.75
 		_blit_clipped(dst, src, col)
 		if blur:
-			_blit_clipped(Rect2(dst.position + Vector2(0, -5), dst.size), src, Color(1, 1, 1, 0.3))
+			_blit_clipped(Rect2(dst.position + Vector2(0, -10), dst.size), src, Color(1, 1, 1, 0.3))
 
 
 func _blit_clipped(dst: Rect2, src: Rect2, col: Color) -> void:
@@ -260,7 +262,7 @@ func _blit_clipped(dst: Rect2, src: Rect2, col: Color) -> void:
 
 
 func _cell_center(cell: Vector2i) -> Vector2:
-	return Vector2(X0 + cell.x * CELL + CELL / 2.0 - 0.5, Y0 + cell.y * CELL + CELL / 2.0)
+	return Vector2(X0 + cell.x * CELL + CELL / 2.0 - 1.0, Y0 + cell.y * CELL + CELL / 2.0)
 
 
 func _draw_highlight() -> void:
@@ -271,15 +273,15 @@ func _draw_highlight() -> void:
 	for cell in highlight_cells:
 		pts.append(_cell_center(cell))
 		if on:
-			draw_rect(Rect2(X0 + cell.x * CELL + 1, Y0 + cell.y * CELL + 1, CELL - 3, CELL - 2), highlight_color, false, 1.0)
+			draw_rect(Rect2(X0 + cell.x * CELL + 2, Y0 + cell.y * CELL + 2, CELL - 6, CELL - 4), highlight_color, false, 2.0)
 	if pts.size() > 1:
-		draw_polyline(pts, Color(highlight_color, 0.85), 1.0)
+		draw_polyline(pts, Color(highlight_color, 0.85), 3.0)
 	if highlight_label != "":
 		var last: Vector2 = pts[pts.size() - 1]
-		var tw := _width(highlight_label, 10)
-		var pos := Vector2(clampf(last.x - tw / 2.0, 2, W - tw - 2), last.y - 9)
-		draw_rect(Rect2(pos.x - 2, pos.y - 8, tw + 4, 10), Color(0, 0, 0, 0.85))
-		_text(highlight_label, pos, highlight_color, 10)
+		var tw := _width(highlight_label, 20)
+		var pos := Vector2(clampf(last.x - tw / 2.0, 4, W - tw - 4), last.y - 18)
+		draw_rect(Rect2(pos.x - 4, pos.y - 17, tw + 8, 20), Color(0, 0, 0, 0.85))
+		_text(highlight_label, pos, highlight_color, 20)
 
 
 func _text(s: String, pos: Vector2, col: Color, size: int) -> void:

@@ -22,17 +22,17 @@ func _ready() -> void:
 
 	var col := VBoxContainer.new()
 	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	col.offset_left = 60
-	col.offset_right = 760
-	col.offset_top = 50
-	col.offset_bottom = -30
+	col.offset_left = 40
+	col.offset_right = 600
+	col.offset_top = 34
+	col.offset_bottom = -20
 	col.add_theme_constant_override("separation", 12)
 	add_child(col)
 
-	_title = UIKit.label("UNDER\nTHE HOUSE", 80, UIKit.AMBER)
+	_title = UIKit.label("UNDER\nTHE HOUSE", 60, UIKit.AMBER)
 	_title.add_theme_constant_override("line_spacing", 10)
-	_title.add_theme_constant_override("shadow_offset_x", 6)
-	_title.add_theme_constant_override("shadow_offset_y", 6)
+	_title.add_theme_constant_override("shadow_offset_x", 4)
+	_title.add_theme_constant_override("shadow_offset_y", 4)
 	col.add_child(_title)
 	col.add_child(UIKit.label("A DEBT YOU CAN'T WALK AWAY FROM", 20, UIKit.AMBER_DIM))
 	var gap := Control.new()
@@ -46,12 +46,12 @@ func _ready() -> void:
 	var seed_row := HBoxContainer.new()
 	_seed_edit = LineEdit.new()
 	_seed_edit.placeholder_text = "SEED CODE"
-	_seed_edit.custom_minimum_size = Vector2(250, 64)
-	_seed_edit.add_theme_font_size_override("font_size", 30)
+	_seed_edit.custom_minimum_size = Vector2(190, 48)
+	_seed_edit.add_theme_font_size_override("font_size", 20)
 	_seed_edit.max_length = 10
 	seed_row.add_child(_seed_edit)
 	seed_row.add_child(UIKit.button("SEEDED RUN", func():
-		start_run.emit(RNG.code_to_seed(_seed_edit.text), "SEED " + _seed_edit.text.to_upper()), 30, 260))
+		start_run.emit(RNG.code_to_seed(_seed_edit.text), "SEED " + _seed_edit.text.to_upper()), 20, 200))
 	col.add_child(seed_row)
 	col.add_child(_menu_button("SETTINGS", func(): open_settings.emit()))
 
@@ -61,15 +61,15 @@ func _ready() -> void:
 	var foot := UIKit.label(info + "\nNO REAL MONEY. NO ADS. JUST DEBT.   v" + str(ProjectSettings.get_setting("application/config/version")),
 		20, UIKit.AMBER_DIM)
 	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	foot.offset_left = 60
-	foot.offset_top = -80
-	foot.offset_bottom = -24
+	foot.offset_left = 40
+	foot.offset_top = -60
+	foot.offset_bottom = -16
 	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(foot)
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
-	var b := UIKit.button(text, cb, 30, 520)
+	var b := UIKit.button(text, cb, 20, 416)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b

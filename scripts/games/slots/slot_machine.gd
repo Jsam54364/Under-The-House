@@ -127,21 +127,24 @@ func _setup_interactables(model: Node3D) -> void:
 		var it := Interactable.wrap(lever, &"pull", station, "PULL", func() -> bool: return can_play() and GameState.coins >= GameState.slot_bet)
 		it.reason_fn = _pull_reason
 		it.activated.connect(_on_tap)
-	for id in [&"BtnBetDown", &"BtnBetUp", &"BtnBetMax"]:
+	for id in [&"BtnBetDown", &"BtnBetUp", &"BtnBetMax", &"BtnSpin"]:
 		var n := model.find_child(String(id), true, false) as Node3D
 		if n == null:
 			continue
 		buttons[id] = n
-		var act: StringName = {&"BtnBetDown": &"bet_down", &"BtnBetUp": &"bet_up", &"BtnBetMax": &"bet_max"}[id]
-		var tip: String = {&"BtnBetDown": "BET DOWN", &"BtnBetUp": "BET UP", &"BtnBetMax": "MAX BET"}[id]
-		var it2 := Interactable.wrap(n, act, station, tip, free, 0.02)
+		var act: StringName = {&"BtnBetDown": &"bet_down", &"BtnBetUp": &"bet_up", &"BtnBetMax": &"bet_max",
+			&"BtnSpin": &"pull"}[id]
+		var en: Callable = free if act != &"pull" else func() -> bool: return can_play() and GameState.coins >= GameState.slot_bet
+		var it2 := Interactable.wrap(n, act, station, "", en, 0.025)
+		if act == &"pull":
+			it2.reason_fn = _pull_reason
 		it2.activated.connect(_on_tap)
 	for pair in [["SymbolsBoard", &"look_symbols", "SYMBOLS"], ["PatternsBoard", &"look_patterns", "PATTERNS"]]:
 		var b := model.find_child(pair[0], true, false) as Node3D
 		if b == null:
 			continue
 		boards[pair[1]] = b
-		var it3 := Interactable.wrap(b, pair[1], station, pair[2], Callable(), 0.01)
+		var it3 := Interactable.wrap(b, pair[1], station, "", Callable(), 0.01)
 		it3.glint = true
 		it3.activated.connect(_on_tap)
 	var tray := Node3D.new()
@@ -181,7 +184,9 @@ func status_text() -> String:
 func do_action(id: StringName) -> void:
 	match id:
 		&"pull":
-			start_play()
+			_press_button(&"BtnSpin")
+			if start_play():
+				EventBus.tooltip.emit("SPIN  -%s¢" % Fmt.coins(GameState.slot_bet))
 		&"bet_down":
 			_step_bet(-1)
 			_press_button(&"BtnBetDown")
@@ -210,11 +215,11 @@ func _press_button(id: StringName) -> void:
 	var n: Node3D = buttons.get(id)
 	if n == null:
 		return
-	var base_y: float = n.get_meta("base_y", n.position.y)
-	n.set_meta("base_y", base_y)
+	var base: Vector3 = n.get_meta("base_pos", n.position)
+	n.set_meta("base_pos", base)
 	var t := create_tween()
-	t.tween_property(n, "position:y", base_y - 0.008, 0.05)
-	t.tween_property(n, "position:y", base_y, 0.12)
+	t.tween_property(n, "position", base - n.basis.y * 0.012, 0.05)
+	t.tween_property(n, "position", base, 0.14)
 
 
 func _step_bet(dir: int) -> void:

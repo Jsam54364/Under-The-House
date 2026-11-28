@@ -926,6 +926,66 @@ def cloth():
     save("cloth", ramp(stretch(v), [(18, 16, 20), (30, 28, 34), (44, 40, 48), (58, 54, 62)]))
 
 
+# ---------------------------------------------------------------- big buttons (CloverPit-style)
+
+def big_button(name, base, icon, label, ink=(255, 240, 200), label_col=None):
+    """64x64 square cap: bevelled colour, a big icon and a bold label."""
+    w = h = 64
+    y, x = np.mgrid[0:h, 0:w]
+    b = np.array(base, float)
+    v = 0.62 + (noise(w, h, 3, 3, sum(map(ord, name))) - 0.5) * 0.12
+    v += np.where((x < 5) | (y < 5), 0.25, 0) - np.where((x > w - 6) | (y > h - 6), 0.3, 0)
+    rgb = ramp(stretch(v, 0.1, 1.0), [tuple(np.clip(b * f, 0, 255)) for f in (0.45, 0.65, 0.85, 1.0, 1.25)], dither=0.5)
+    m = np.zeros((h, w), bool)
+    cx = 32
+    if icon == "up":
+        for i in range(14):
+            m[8 + i, cx - i - 1:cx + i + 1] = True
+        m[22:36, cx - 7:cx + 7] = True
+    elif icon == "plus":
+        m[13:33, cx - 4:cx + 4] = True
+        m[19:27, cx - 10:cx + 10] = True
+    elif icon == "minus":
+        m[19:27, cx - 10:cx + 10] = True
+    elif icon == "coin":
+        r = np.sqrt((x - cx + 0.5) ** 2 + (y - 22.5) ** 2)
+        m = (r < 13) & ~((r > 8) & (r < 10))
+        m &= ~(text_mask(w, h, ["¢"], size=20, y=16) & (r < 8))
+    elif icon == "half":
+        m |= text_mask(w, h, ["1/2"], size=30, y=10)
+    elif icon == "spin":
+        r = np.sqrt((x - cx + 0.5) ** 2 + (y - 22.5) ** 2)
+        a = np.arctan2(y - 22.5, x - cx + 0.5)
+        m = (r > 7) & (r < 13) & (a > -2.6)
+        for i in range(6):
+            m[8 + i - 6 + 6, 20 + i:24 + i] |= True
+    elif icon == "max":
+        for k in range(2):
+            for i in range(8):
+                m[10 + k * 9 + i, cx - i - 1:cx + i + 1] = True
+        m[10:12] |= False
+    shadow = np.roll(np.roll(m, 2, 0), 2, 1) & ~m
+    rgb = mix(rgb, rgb * 0.45, shadow)
+    rgb = mix(rgb, np.full((h, w, 3), ink, float), m)
+    tm = text_mask(w, h, [label], size=20 if len(label) <= 4 else 10, y=44 if len(label) <= 4 else 47)
+    tshadow = np.roll(np.roll(tm, 1, 0), 1, 1) & ~tm
+    rgb = mix(rgb, rgb * 0.4, tshadow)
+    rgb = mix(rgb, np.full((h, w, 3), label_col or ink, float), tm)
+    grime = fbm(w, h, 4, 4, sum(map(ord, name))) > 0.74
+    rgb = mix(rgb, rgb * 0.85, grime & ~m & ~tm)
+    save(name, rgb)
+
+
+def hazard():
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    stripe = ((x + y) // 8) % 2 == 0
+    rgb = np.where(stripe[..., None], np.array([220, 176, 30], float), np.array([22, 20, 18], float))
+    rgb = mix(rgb, rgb * 0.7, fbm(w, h, 4, 4, 611) > 0.6)
+    rgb = mix(rgb, ramp(white(w, h, 612), RUST[1:4]), fbm(w, h, 3, 3, 613) > 0.78)
+    save("hazard", rgb)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     eye_red()
@@ -966,6 +1026,7 @@ def main():
     marquee("marquee_poker", ["DRAW", "OR DIE"], (14, 30, 60), (120, 230, 140), (200, 255, 200), seed=4)
     cardboard_sign("sign_out_of_order", ["OUT OF", "ORDER"])
     brass_plate("plate_house", "THE HOUSE")
+    brass_plate("plate_end", "END ROUND")
     poster()
     roulette_layout()
     roulette_wheel()
@@ -989,6 +1050,14 @@ def main():
     glass("glass_brown", (90, 50, 16), 502)
     paint_can()
     cloth()
+    big_button("btn_spin", (190, 30, 24), "spin", "SPIN")
+    big_button("btn_bet_up", (200, 150, 30), "plus", "BET", ink=(30, 18, 8))
+    big_button("btn_bet_down", (200, 150, 30), "minus", "BET", ink=(30, 18, 8))
+    big_button("btn_max", (210, 90, 20), "max", "MAX")
+    big_button("btn_deposit", (190, 30, 24), "up", "DEPOSIT", ink=(255, 214, 40), label_col=(255, 240, 200))
+    big_button("btn_half", (200, 150, 30), "half", "HALF", ink=(30, 18, 8))
+    big_button("btn_pay", (40, 140, 60), "coin", "PAY", ink=(255, 230, 120), label_col=(240, 255, 230))
+    hazard()
     crt_text("crt_poker_idle", ["DRAW", "OR DIE", "-SOON-"], (90, 255, 120))
     print("textures ->", OUT, len(os.listdir(OUT)), "files")
 

@@ -4,7 +4,7 @@
 shader_type canvas_item;
 
 uniform vec2 low_res = vec2(426.0, 240.0);
-uniform float color_levels = 31.0;
+uniform float color_levels = 24.0;
 uniform float dither = 1.0;
 uniform float vignette = 0.9;
 uniform float scanlines = 0.0;
@@ -36,7 +36,9 @@ void fragment() {
 	c *= clamp(1.0 - dot(d, d) * vignette, 0.0, 1.0);
 	c *= 1.0 - fade;
 	int bi = int(mod(px.y, 4.0)) * 4 + int(mod(px.x, 4.0));
-	float t = BAYER[bi] / 16.0 - 0.5;
+	// Ordered dither mixed with static per-pixel noise: a film-grain speckle like CloverPit.
+	float noise = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
+	float t = mix(BAYER[bi] / 16.0, noise, 0.45) - 0.5;
 	c = floor(c * color_levels + 0.5 + t * dither) / color_levels;
 	if (scanlines > 0.0) {
 		float f = fract(UV.y * low_res.y);

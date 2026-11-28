@@ -4,8 +4,8 @@ extends Node2D
 ## the time left, in big digits so it reads through the 240p render. Numbers roll when
 ## they change.
 
-const W := 128
-const H := 72
+const W := 256
+const H := 144
 const GREEN := Color(0.42, 1.0, 0.5)
 const GREEN_DIM := Color(0.12, 0.38, 0.17)
 const RED := Color(1.0, 0.3, 0.2)
@@ -21,7 +21,7 @@ var _time := 0.0
 
 
 func _ready() -> void:
-	font = load("res://assets/fonts/debtor.ttf")
+	font = load("res://assets/fonts/debtor_bold.ttf")
 	EventBus.banked_changed.connect(func(_v, _d): _roll())
 	EventBus.deadline_started.connect(func(_d, _t): _roll())
 	EventBus.round_started.connect(func(_d, _r): _roll())
@@ -54,49 +54,50 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.01, 0.03, 0.015))
+	for y in range(0, H, 4):
+		draw_line(Vector2(0, y), Vector2(W, y), Color(0.02, 0.06, 0.03), 2.0)
 	if page != "":
-		var lines2 := page.split("\n")
-		var y1 := (H - lines2.size() * 22) / 2.0 + 17
-		for i in lines2.size():
-			_center(lines2[i], y1 + i * 22, page_color, 20)
+		_lines(page, page_color)
 		return
 	if big_message != "":
 		var on := int(_time * 6.0) % 2 == 0
-		var lines := big_message.split("\n")
-		var y0 := (H - lines.size() * 22) / 2.0 + 17
-		for i in lines.size():
-			_center(lines[i], y0 + i * 22, big_color if on else big_color.darkened(0.6), 20)
+		_lines(big_message, big_color if on else big_color.darkened(0.6))
 		return
 	if not GameState.run_active and GameState.phase != GameState.Phase.WON:
-		_center("THE", 22, GREEN, 20)
-		_center("HOUSE", 44, GREEN, 20)
+		_center("THE HOUSE", 62, GREEN, 40)
 		if int(_time * 2.0) % 2 == 0:
-			_center("INSERT SOUL", 64, GREEN_DIM, 10)
+			_center("INSERT SOUL", 110, GREEN_DIM, 20)
 		return
 	var left := GameState.rounds_left()
 	var short := GameState.shortfall() > 0
 	var urgent := left <= 1 and short
-	var dl := "ENDLESS %d" % GameState.deadline if GameState.endless \
-		else "DEADLINE %d/%d" % [GameState.deadline, GameState.final_deadline()]
-	var due := "NOW" if left <= 1 else "IN %d" % left
-	_text(dl, Vector2(4, 9), GREEN_DIM, 10)
-	_text("DUE " + due, Vector2(W - 4 - _w("DUE " + due), 9), RED if urgent and int(_time * 4.0) % 2 == 0 else GREEN, 10)
-	_row("DEBT", Fmt.coins(int(round(target_shown)), 5), 27, GREEN)
-	_row("BANK", Fmt.coins(int(round(banked_shown)), 5), 46, GREEN if not short else GREEN.lerp(RED, 0.3))
+	var dl := "ENDLESS %d" % GameState.deadline if GameState.endless else "DEADLINE %d" % GameState.deadline
+	var due := "DUE NOW" if left <= 1 else "%d ROUNDS" % left
+	_text(dl, Vector2(8, 20), GREEN_DIM, 20)
+	_text(due, Vector2(W - 8 - _w(due, 20), 20), RED if urgent and int(_time * 4.0) % 2 == 0 else GREEN, 20)
+	_row("DEBT", Fmt.coins(int(round(target_shown)), 6), 56, GREEN)
+	_row("BANK", Fmt.coins(int(round(banked_shown)), 6), 92, GREEN if not short else GREEN.lerp(RED, 0.3))
 	var frac := clampf(banked_shown / maxf(1.0, target_shown), 0.0, 1.0)
 	var segs := 12
 	var fill := int(floor(frac * segs))
 	for i in segs:
-		draw_rect(Rect2(4 + i * 10, 51, 8, 6), GREEN if i < fill else Color(0.04, 0.13, 0.06))
-	_text("HAND %s\u00a2" % Fmt.coins(GameState.coins), Vector2(4, 68), GREEN, 10)
-	var tk := "\u00a4%d" % GameState.tickets
-	_text(tk, Vector2(W - 4 - _w(tk), 68), GREEN, 10)
+		draw_rect(Rect2(8 + i * 20, 100, 16, 12), GREEN if i < fill else Color(0.04, 0.13, 0.06))
+	_text("HAND %s¢" % Fmt.coins(GameState.coins), Vector2(8, 136), GREEN, 20)
+	var tk := "%d ¤" % GameState.tickets
+	_text(tk, Vector2(W - 8 - _w(tk, 20), 136), GREEN, 20)
+
+
+func _lines(text: String, col: Color) -> void:
+	var lines := text.split("\n")
+	var y0 := (H - lines.size() * 40) / 2.0 + 34
+	for i in lines.size():
+		_center(lines[i], y0 + i * 40, col, 40)
 
 
 func _row(label: String, value: String, y: float, col: Color) -> void:
-	_text(label, Vector2(4, y - 1), GREEN_DIM, 10)
+	_text(label, Vector2(8, y - 4), GREEN_DIM, 20)
 	var v := value + "¢"
-	_text(v, Vector2(W - 3 - _w(v, 20), y), col, 20)
+	_text(v, Vector2(W - 8 - _w(v, 40), y), col, 40)
 
 
 func _text(s: String, pos: Vector2, col: Color, size := 10) -> void:

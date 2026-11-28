@@ -15,11 +15,11 @@ Every push to `main` builds a debug APK with GitHub Actions:
 
 ## How to play (Stage 1)
 
-Everything is played by touching things in the room. The only on-screen button is the small menu button in the corner.
+Everything is played by touching things in the room. The only on-screen button is the menu button in the corner. Black boxes show your coins (top left) and tickets (top right); whatever you tap is named in the box at the bottom, and The House's lines appear at the top.
 
 - **Look around:** swipe left/right, or tap another machine to walk over to it.
-- **Slots:** tap the **lever** (or swipe down) to pull. The three deck buttons set the bet: **−**, **+** and **max**. Tap either side **board** to read it up close; tap again to step back. Tap the coin tray to hear what's in your hand.
-- **The House:** the register keys **ALL** and **½** deposit coins, **PAY** pays the deadline early. Turn the **crank** to end the round (crank twice if you still have plays). Its forehead CRT shows the debt, the bank, coins in hand and tickets, and plays the round summary.
+- **Slots:** hit the big red **SPIN** button, the **lever**, or swipe down to pull. The yellow deck buttons set the bet: **−BET**, **+BET** and **MAX**. Tap either side **board** to read it up close; tap again to step back. Tap the coin tray to hear what's in your hand.
+- **The House:** the big buttons under its jaw: **DEPOSIT** banks all your coins, **½ HALF** banks half, **PAY** pays the deadline early. Turn the **END ROUND** crank on its right to end the round (crank twice if you still have plays). Its forehead CRT shows the debt, the bank, coins in hand and tickets, and plays the round summary.
 - **Props:** try the door, the payphone, the TV and the clock.
 - Each round gives you **7 plays**. A slot pull costs one play plus your bet.
 - Coins **in hand** are what you bet with. Only **banked** coins count toward the debt, and they earn **10% interest** each round. Start a round broke and The House lends you 3¢, adding double that to your debt.
@@ -67,7 +67,7 @@ Three Eyes anywhere void the spin. A bigger shape hides the smaller ones inside 
 ```
 assets/models/     .glb models built by tools/blender/build_assets.py
 assets/textures/   pixel textures from tools/textures/*.py
-assets/fonts/      Debtor, a 5x7 pixel font from tools/font/make_font.py
+assets/fonts/      Debtor and Debtor Bold, 5x7 pixel fonts from tools/font/make_font.py
 data/              .tres content: symbols, patterns, slot config, run config
 scripts/autoload/  EventBus, RNG (seeded streams), GameState, SaveManager, AudioManager
 scripts/core/      render pipeline, room and props, station camera, materials, tappable objects, coins
@@ -82,10 +82,11 @@ Content is data: add a symbol or pattern by adding a `.tres` and listing it in `
 
 ## The look
 
-- The 3D room renders into a low-res viewport (about 426x240, picked per device so each low-res pixel is a whole block of screen pixels) and is upscaled nearest-neighbour.
+- The 3D room renders into a low-res viewport and is upscaled nearest-neighbour. Settings → **PIXELS** picks **CRISP** (about 540 lines, the default), **CLASSIC** (360) or **CHUNKY** (240).
+- The UI is drawn at 960x540 and scaled by whole numbers, with a bold pixel font (`debtor_bold.ttf`), so text stays sharp on any phone. Machine screens and boards render at twice their old resolution.
 - `shaders/ps1.gdshader`: vertex snapping, affine texture warping, nearest sampling with nearest mipmaps (no far-away moire), per-vertex lighting, ambient occlusion baked into vertex colours.
-- The camera holds perfectly still between moves, so vertex snapping doesn't make the room crawl. Settings has a sharper 360p option.
-- `shaders/post_retro.gdshader`: 15-bit colour with 4x4 Bayer dithering, vignette, optional scanlines, flash/fade hooks.
+- The camera holds perfectly still between moves, so vertex snapping doesn't make the room crawl. Vertex wobble (Settings) snaps to a 300-line grid whatever the pixel mode.
+- `shaders/post_retro.gdshader`: reduced colour with mixed Bayer and noise dithering (a film-grain look), vignette, optional scanlines, flash/fade hooks.
 - Every sound is synthesised in `scripts/audio/synth.gd` at 22,050 Hz and played through a lo-fi distortion + small-room reverb bus.
 
 ## Regenerating assets (optional; outputs are committed)

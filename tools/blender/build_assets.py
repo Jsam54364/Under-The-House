@@ -274,13 +274,14 @@ def build_slots(root):
     b.box((0.24, 0.03, 0.02), (0, -0.318, 0.815), "chrome")
     # Button deck.
     b.box((0.80, 0.34, 0.06), (0, -0.17, 0.9), "paint_black", bevel=0.01)
-    b.box((0.82, 0.02, 0.07), (0, -0.345, 0.9), "chrome")
-    for x in (-0.26, -0.14, -0.02):
-        b.cyl(0.038, 0.01, (x, -0.24, 0.933), "chrome", segs=10)
+    b.box((0.82, 0.02, 0.05), (0, -0.345, 0.885), "chrome")
+    # Angled button console on the deck, facing the player.
+    b.box((0.44, 0.19, 0.03), (-0.15, -0.215, 0.96), "paint_black", rot=(0.96, 0, 0), bevel=0.006)
+    b.box((0.18, 0.18, 0.08), (0.24, -0.21, 0.93), "hazard", rot=(0.96, 0, 0), bevel=0.008)
     # Arms that hold the two paytable boards.
     for side in (-1, 1):
         for z in (1.12, 1.52):
-            b.box((0.24, 0.03, 0.03), (side * 0.5, -0.02, z), "chrome", bevel=0.004)
+            b.box((0.3, 0.03, 0.03), (side * 0.53, -0.02, z), "chrome", bevel=0.004)
     # Upper body + screen bezel.
     b.box((0.76, 0.46, 0.72), (0, 0.06, 1.29), "paint_red", bevel=0.012)
     sz0, sz1, sx = 1.03, 1.43, 0.3
@@ -314,7 +315,7 @@ def build_slots(root):
            subdiv=(6, 4), bulge=0.018, normal_push=(0, -1, 0))
     s.build(root)
     m = MB("Marquee")
-    m.quad([(-0.39, -0.211, 1.683), (0.39, -0.211, 1.683), (0.39, -0.211, 1.917), (-0.39, -0.211, 1.917)], "marquee_slots")
+    m.quad([(-0.39, -0.215, 1.683), (0.39, -0.215, 1.683), (0.39, -0.215, 1.917), (-0.39, -0.215, 1.917)], "marquee_slots")
     m.build(root)
 
     lv = MB("Lever")
@@ -328,20 +329,24 @@ def build_slots(root):
     bc.sphere(0.06, (0, 0, 0.05), "beacon", segs=10, rings=5, scale=(1, 1, 1.1))
     bc.build(root, loc=(0, 0.04, 1.98))
 
-    # Bet buttons (separate so they can be pressed): label on the cap.
-    for name, x, mat, label in (("BtnBetDown", -0.26, "plastic_white", "label_minus"),
-                                ("BtnBetUp", -0.14, "plastic_yellow", "label_plus"),
-                                ("BtnBetMax", -0.02, "plastic_red", "label_max")):
+    # Big square buttons on the console (CloverPit-style): bet down, bet up, max, spin.
+    for name, x, size, cap in (("BtnBetDown", -0.3, 0.115, "btn_bet_down"), ("BtnBetUp", -0.165, 0.115, "btn_bet_up"),
+                               ("BtnBetMax", -0.03, 0.115, "btn_max"), ("BtnSpin", 0.24, 0.14, "btn_spin")):
         bt = MB(name)
-        bt.cyl(0.03, 0.022, (0, 0, 0), mat, segs=10)
-        bt.quad([(-0.029, -0.029, 0.0115), (0.029, -0.029, 0.0115), (0.029, 0.029, 0.0115), (-0.029, 0.029, 0.0115)], label)
-        bt.build(root, loc=(x, -0.24, 0.948))
+        hs = size / 2
+        bt.box((size + 0.02, size + 0.02, 0.012), (0, 0, -0.02), "hazard" if name != "BtnSpin" else "chrome")
+        bt.box((size, size, 0.035), (0, 0, 0.0), "paint_black", bevel=0.006)
+        bt.quad([(-hs + 0.004, -hs + 0.004, 0.0215), (hs - 0.004, -hs + 0.004, 0.0215), (hs - 0.004, hs - 0.004, 0.0215),
+                 (-hs + 0.004, hs - 0.004, 0.0215)], cap)
+        # Sit on the console surface: offset along the tilted normal (0, -sin, cos).
+        cy, cz, h = (-0.215, 0.96, 0.041) if name != "BtnSpin" else (-0.21, 0.93, 0.066)
+        bt.build(root, loc=(x, cy - math.sin(0.96) * h, cz + math.cos(0.96) * h), rot=(0.96, 0, 0))
 
     # Paytable boards on angled wings: symbols (left) and patterns (right), like a
     # casino's glowing info panels. Screens get live CRT textures in Godot.
     for name, side, mat in (("SymbolsBoard", -1, "screen_symbols"), ("PatternsBoard", 1, "screen_patterns")):
         bd = MB(name)
-        bw, bh = 0.44, 0.58
+        bw, bh = 0.5, 0.69
         bd.box((bw + 0.07, 0.05, bh + 0.08), (0, 0.03, 0), "paint_black", bevel=0.01)
         bd.box((bw + 0.09, 0.03, 0.03), (0, -0.0, bh / 2 + 0.045), "chrome", bevel=0.004)
         bd.box((bw + 0.09, 0.03, 0.03), (0, -0.0, -bh / 2 - 0.045), "chrome", bevel=0.004)
@@ -351,7 +356,7 @@ def build_slots(root):
             for z in (-bh / 2 - 0.045, bh / 2 + 0.045):
                 bd.sphere(0.022, (x, -0.01, z), "bulb", segs=6, rings=3)
         bd.quad([(-bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, bh / 2), (-bw / 2, -0.006, bh / 2)], mat)
-        bd.build(root, loc=(side * 0.81, -0.16, 1.32), rot=(0, 0, -side * 0.6))
+        bd.build(root, loc=(side * 0.86, -0.18, 1.34), rot=(0, 0, -side * 0.6))
 
     empty("CoinSpawn", (0, -0.33, 0.76), parent=root)
     # Collision for coins: tray floor, lips and the cabinet front.
@@ -376,14 +381,8 @@ def build_house(root):
     deck = [(-0.5, -0.26), (0.5, -0.26), (0.5, -0.02), (-0.5, -0.02)]
     b.poly_prism([(x, y) for x, y in deck], 1.18, 1.22, "brass")
     b.box((1.0, 0.26, 0.06), (0, -0.16, 1.24), "paint_black", rot=(-0.35, 0, 0))
-    for row in range(1, 3):
-        for col in range(9):
-            x = -0.4 + col * 0.1
-            y = -0.25 + row * 0.075
-            z = 1.255 + row * 0.027
-            b.cyl(0.026, 0.025, (x, y, z), "ivory", rot=(-0.35, 0, 0), segs=8)
-            b.cyl(0.006, 0.04, (x, y + 0.008, z - 0.02), "chrome", rot=(-0.35, 0, 0), segs=4)
-    b.box((1.0, 0.09, 0.05), (0, -0.25, 1.235), "chrome", rot=(-0.35, 0, 0), bevel=0.006)
+    for col in range(9):
+        b.cyl(0.026, 0.025, (-0.4 + col * 0.1, -0.1, 1.29), "ivory", rot=(-0.35, 0, 0), segs=8)
     # Recessed neck behind the jaw drawer, then the head.
     b.box((0.96, 0.44, 0.28), (0, 0.16, 1.33), "brass", bevel=0.01)
     b.box((1.0, 0.62, 0.62), (0, 0.1, 1.76), "brass", bevel=0.02)
@@ -406,7 +405,7 @@ def build_house(root):
     b.box((0.78, 0.04, 0.45), (0, -0.115, 2.31), "plastic_black", bevel=0.01)
     # Crown sign with two bulbs.
     b.box((0.86, 0.06, 0.16), (0, 0.12, 2.64), "brass", bevel=0.01)
-    b.quad([(-0.4, 0.088, 2.57), (0.4, 0.088, 2.57), (0.4, 0.088, 2.71), (-0.4, 0.088, 2.71)], "plate_house")
+    b.quad([(-0.4, 0.085, 2.57), (0.4, 0.085, 2.57), (0.4, 0.085, 2.71), (-0.4, 0.085, 2.71)], "plate_house")
     for x in (-0.47, 0.47):
         b.sphere(0.035, (x, 0.12, 2.68), "bulb", segs=8, rings=4)
     # Rivets around the head.
@@ -434,26 +433,39 @@ def build_house(root):
     jaw.build(root, loc=(0, -0.0, 1.45))
 
     # Three big register keys standing up on the front of the deck, tilted to face you.
+    # Angled console with three big buttons: DEPOSIT, HALF, PAY.
     ledge = MB("KeyLedge")
-    ledge.box((0.96, 0.12, 0.06), (0, -0.33, 1.2), "brass", bevel=0.01)
+    ledge.box((1.0, 0.26, 0.05), (0, -0.36, 1.24), "paint_black", rot=(0.96, 0, 0), bevel=0.01)
+    ledge.box((1.04, 0.08, 0.04), (0, -0.33, 1.13), "brass", bevel=0.008)
     ledge.box((0.1, 0.24, 0.24), (0.54, -0.12, 1.12), "brass", bevel=0.015)
     ledge.build(root)
-    for name, x, label in (("KeyAll", -0.3, "key_all"), ("KeyHalf", 0.0, "key_half"), ("KeyPay", 0.3, "key_pay")):
+    for name, x, size, cap in (("KeyAll", -0.3, 0.22, "btn_deposit"), ("KeyHalf", 0.0, 0.17, "btn_half"),
+                               ("KeyPay", 0.3, 0.22, "btn_pay")):
         k = MB(name)
-        k.box((0.27, 0.05, 0.14), (0, 0, 0), "ivory", bevel=0.012)
-        k.box((0.05, 0.08, 0.05), (0, 0.05, -0.07), "chrome")
-        k.quad([(-0.125, -0.0255, -0.062), (0.125, -0.0255, -0.062), (0.125, -0.0255, 0.062), (-0.125, -0.0255, 0.062)], label)
-        k.build(root, loc=(x, -0.37, 1.31), rot=(0.3, 0, 0))
+        hs = size / 2
+        k.box((size + 0.03, size + 0.03, 0.014), (0, 0, -0.022), "hazard")
+        k.box((size, size, 0.04), (0, 0, 0), "paint_black", bevel=0.008)
+        k.quad([(-hs + 0.005, -hs + 0.005, 0.0245), (hs - 0.005, -hs + 0.005, 0.0245), (hs - 0.005, hs - 0.005, 0.0245),
+                (-hs + 0.005, hs - 0.005, 0.0245)], cap)
+        h = 0.025 + 0.029
+        k.build(root, loc=(x, -0.36 - math.sin(0.96) * h, 1.24 + math.cos(0.96) * h), rot=(0.96, 0, 0))
 
     # Big crank on the right flank, brought forward so you can see it from the stool.
+    # Big crank on the right, facing you: turn it to end the round.
+    mount = MB("CrankMount")
+    mount.box((0.3, 0.1, 0.3), (0.68, -0.2, 1.3), "brass", bevel=0.015)
+    mount.box((0.3, 0.04, 0.08), (0.68, -0.27, 1.5), "brass", bevel=0.006)
+    mount.quad([(0.535, -0.292, 1.465), (0.825, -0.292, 1.465), (0.825, -0.292, 1.535), (0.535, -0.292, 1.535)], "plate_end")
+    mount.build(root)
     cr = MB("Crank")
-    cr.cyl(0.07, 0.06, (0.0, 0, 0), "chrome", rot=(0, math.pi / 2, 0), segs=10)
-    cr.box((0.035, 0.05, 0.38), (0.05, 0, -0.17), "chrome", bevel=0.008)
-    cr.cyl(0.035, 0.16, (0.12, 0, -0.35), "plastic_red", rot=(0, math.pi / 2, 0), segs=8)
-    cr.build(root, loc=(0.62, -0.12, 1.12))
+    cr.cyl(0.075, 0.05, (0.0, 0, 0), "chrome", rot=(math.pi / 2, 0, 0), segs=12)
+    cr.box((0.05, 0.035, 0.32), (0.0, -0.03, -0.14), "chrome", bevel=0.008)
+    cr.cyl(0.04, 0.16, (0.0, -0.11, -0.28), "plastic_red", rot=(math.pi / 2, 0, 0), segs=10)
+    cr.sphere(0.045, (0.0, -0.19, -0.28), "plastic_red", segs=8, rings=4)
+    cr.build(root, loc=(0.68, -0.28, 1.3))
 
     s = MB("Screen")
-    s.quad([(-0.35, -0.138, 2.115), (0.35, -0.138, 2.115), (0.35, -0.138, 2.505), (-0.35, -0.138, 2.505)], "screen_house",
+    s.quad([(-0.35, -0.142, 2.115), (0.35, -0.142, 2.115), (0.35, -0.142, 2.505), (-0.35, -0.142, 2.505)], "screen_house",
            subdiv=(6, 3), bulge=0.012, normal_push=(0, -1, 0))
     s.build(root)
     empty("MouthTarget", (0, -0.25, 1.53), parent=root)
@@ -629,7 +641,7 @@ def build_poker(root):
     b.box((0.78, 0.38, 0.03), (0, 0.06, 1.945), "chrome", bevel=0.005)
     b.build(root)
     m = MB("Marquee")
-    m.quad([(-0.35, -0.112, 1.69), (0.35, -0.112, 1.69), (0.35, -0.112, 1.91), (-0.35, -0.112, 1.91)], "marquee_poker")
+    m.quad([(-0.35, -0.116, 1.69), (0.35, -0.116, 1.69), (0.35, -0.116, 1.91), (-0.35, -0.116, 1.91)], "marquee_poker")
     m.build(root)
     sign = MB("OutOfOrder")
     sign.quad([(-0.16, -0.36, 0.5), (0.16, -0.36, 0.5), (0.16, -0.36, 0.66), (-0.16, -0.36, 0.66)], "sign_out_of_order")
@@ -763,7 +775,7 @@ def build_room(root):
     junk.cyl(0.14, 0.01, (2.25, -1.25, 0.2), "black", segs=10)
     junk.tube([(2.11, -1.25, 0.3), (2.25, -1.25, 0.42), (2.39, -1.25, 0.3)], 0.006, "chrome", segs=3)
     # Floor drain.
-    junk.quad([(0.45, -0.75, 0.003), (0.75, -0.75, 0.003), (0.75, -0.45, 0.003), (0.45, -0.45, 0.003)], "grate")
+    junk.quad([(0.45, -0.75, 0.005), (0.75, -0.75, 0.005), (0.75, -0.45, 0.005), (0.45, -0.45, 0.005)], "grate")
     # Poster on the west wall.
     junk.quad([(-R + 0.01, -1.0, 1.35), (-R + 0.01, -0.5, 1.35), (-R + 0.01, -0.5, 2.02), (-R + 0.01, -1.0, 2.02)],
               "poster_casino")
@@ -794,7 +806,7 @@ def wall_quad(mb, wall, u0, z0, w, h, mat, off=0.006, uvs=((0, 0), (1, 0), (1, 1
     mb.quad([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z0 + h), (a[0], a[1], z0 + h)], mat, uvs=uvs)
 
 
-def floor_quad(mb, cx, cy, w, d, ang, mat, z=0.003, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
+def floor_quad(mb, cx, cy, w, d, ang, mat, z=0.005, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
     c, s_ = math.cos(ang), math.sin(ang)
     pts = []
     for lx, ly in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)):
@@ -833,8 +845,8 @@ def build_details(root):
     cx, cz = -1.25, 2.05
     ck = MB("Clock")
     ck.cyl(0.185, 0.05, (cx, R - 0.025, cz), "wood_dark", rot=(math.pi / 2, 0, 0), segs=14)
-    ck.quad([(cx - 0.16, R - 0.052, cz - 0.16), (cx + 0.16, R - 0.052, cz - 0.16), (cx + 0.16, R - 0.052, cz + 0.16),
-             (cx - 0.16, R - 0.052, cz + 0.16)], "clock_face")
+    ck.quad([(cx - 0.16, R - 0.055, cz - 0.16), (cx + 0.16, R - 0.055, cz - 0.16), (cx + 0.16, R - 0.055, cz + 0.16),
+             (cx - 0.16, R - 0.055, cz + 0.16)], "clock_face")
     ck.build(root)
     for name, size, z, mat in (("ClockHour", (0.014, 0.004, 0.085), 0.035, "black"),
                                ("ClockMinute", (0.009, 0.004, 0.125), 0.055, "black"),
@@ -842,7 +854,7 @@ def build_details(root):
         hnd = MB(name)
         hnd.box(size, (0, 0, z), mat)
         hnd.cyl(0.012, 0.006, (0, 0, 0), "brass", rot=(math.pi / 2, 0, 0), segs=6)
-        hnd.build(root, loc=(cx, R - 0.058, cz))
+        hnd.build(root, loc=(cx, R - 0.062, cz))
     rim = MB("ClockRim")
     rim.tube(ring(0, 0, 0, 0.178, 14), 0.012, "brass", segs=4, closed=True)
     rim.build(root, loc=(cx, R - 0.05, cz), rot=(math.pi / 2, 0, 0))
@@ -881,7 +893,7 @@ def build_details(root):
     for k in range(10):
         px, py = 1.23 + rnd.uniform(-0.6, 0.5), -0.77 + rnd.uniform(-0.6, 0.6)
         u = rnd.choice([0, 0, 1, 2, 3]) * 0.25
-        floor_quad(d, px, py, 0.064, 0.096, rnd.uniform(0, 6.28), "cards", z=0.002 + k * 0.0004,
+        floor_quad(d, px, py, 0.064, 0.096, rnd.uniform(0, 6.28), "cards", z=0.006 + k * 0.0015,
                    uvs=((u, 0), (u + 0.25, 0), (u + 0.25, 1), (u, 1)))
     for k in range(9):
         px, py = -0.4 + rnd.uniform(-0.6, 0.6), -0.9 + rnd.uniform(-0.25, 0.3)
@@ -1000,8 +1012,8 @@ def build_details(root):
     wall_quad(d, "N", 1.3, 0.8, 0.5, 0.55, "stain_rust")
     floor_quad(d, 2.05, -1.45, 0.8, 0.55, 0.3, "puddle")
     floor_quad(d, 0.75, 0.45, 0.5, 0.35, 1.2, "puddle")
-    floor_quad(d, -1.7, -1.55, 0.3, 0.38, 0.45, "newspaper", z=0.004)
-    floor_quad(d, 1.15, -2.3, 0.3, 0.38, -0.25, "newspaper", z=0.004)
+    floor_quad(d, -1.7, -1.55, 0.3, 0.38, 0.45, "newspaper", z=0.007)
+    floor_quad(d, 1.15, -2.3, 0.3, 0.38, -0.25, "newspaper", z=0.007)
     wall_quad(d, "S", 0.75, 1.32, 0.33, 0.5, "poster_missing")
     wall_quad(d, "N", -1.58, 1.0, 0.32, 0.16, "scratch_tally")
     d.build(root)

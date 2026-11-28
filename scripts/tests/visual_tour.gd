@@ -74,7 +74,7 @@ func _ready() -> void:
 	main.debug_die()
 	await _wait(2.6)
 	await _shot("death_dark")
-	await _wait(5.0)
+	await _wait(7.0)
 	await _shot("death_results")
 	print("TOUR DONE ", n)
 	get_tree().quit()

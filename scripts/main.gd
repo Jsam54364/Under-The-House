@@ -38,7 +38,7 @@ var _hinted: Dictionary = {}
 func _ready() -> void:
 	view = RetroView.new()
 	add_child(view)
-	view.set_hi_res(bool(SaveManager.settings().get("hi_res", false)))
+	view.set_pixel_mode(int(SaveManager.settings().get("pixels", 0)))
 	room = Room.new()
 	view.world_root.add_child(room)
 
@@ -330,7 +330,7 @@ func _celebrate_paid() -> void:
 
 
 func _show_win() -> void:
-	var m := UIKit.modal(ui, 760, 0.6)
+	var m := UIKit.modal(ui, 592, 0.6)
 	_modal = m["root"]
 	var box: VBoxContainer = m["box"]
 	box.add_child(UIKit.label("THE FINAL DEBT IS PAID", 40, UIKit.GREEN, HORIZONTAL_ALIGNMENT_CENTER))
@@ -340,11 +340,11 @@ func _show_win() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(UIKit.button("ESCAPE", func() -> void:
 		_close_modal()
-		_escape_sequence(), 40, 280))
+		_escape_sequence(), 20, 220))
 	row.add_child(UIKit.button("ENDLESS", func() -> void:
 		_close_modal()
 		GameState.choose_endless()
-		EventBus.house_says.emit("STAY. THE DEBT NEVER ENDS.", &"smug"), 40, 280))
+		EventBus.house_says.emit("STAY. THE DEBT NEVER ENDS.", &"smug"), 20, 220))
 	box.add_child(row)
 
 
@@ -413,10 +413,10 @@ func _escape_sequence() -> void:
 func _show_results(escaped: bool) -> void:
 	_sequence = false
 	var stats := GameState.summary_stats()
-	var m := UIKit.modal(ui, 760, 0.85 if not escaped else 0.6)
+	var m := UIKit.modal(ui, 592, 0.85 if not escaped else 0.6)
 	_modal = m["root"]
 	var box: VBoxContainer = m["box"]
-	box.add_child(UIKit.label("YOU ESCAPED" if escaped else "COLLECTED", 60, UIKit.GREEN if escaped else UIKit.RED,
+	box.add_child(UIKit.label("YOU ESCAPED" if escaped else "COLLECTED", 40, UIKit.GREEN if escaped else UIKit.RED,
 		HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(UIKit.label("THE HOUSE WILL WAIT." if escaped else "THE HOUSE ALWAYS COLLECTS.", 20, UIKit.AMBER_DIM,
 		HORIZONTAL_ALIGNMENT_CENTER))
@@ -429,17 +429,17 @@ func _show_results(escaped: bool) -> void:
 	]
 	for r in rows:
 		var row := HBoxContainer.new()
-		var a := UIKit.label(r[0], 30, UIKit.AMBER_DIM)
+		var a := UIKit.label(r[0], 20, UIKit.AMBER_DIM)
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(a)
-		row.add_child(UIKit.label(r[1], 30))
+		row.add_child(UIKit.label(r[1], 20))
 		box.add_child(row)
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_child(UIKit.button("AGAIN", func() -> void: start_new_run(RNG.new_random_seed()), 40, 260))
+	btns.add_child(UIKit.button("AGAIN", func() -> void: start_new_run(RNG.new_random_seed()), 20, 208))
 	btns.add_child(UIKit.button("TITLE", func() -> void:
 		_close_modal()
-		_show_title(), 40, 260))
+		_show_title(), 20, 208))
 	box.add_child(btns)
 
 

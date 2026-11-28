@@ -52,7 +52,7 @@ func setup(anchors: Dictionary) -> void:
 			var ff: Dictionary = FOCUS[n]
 			focus_xf[n] = Transform3D(Basis(), a * ff["eye"]).looking_at(a * ff["look"], Vector3.UP)
 	fov = 58.0
-	near = 0.04
+	near = 0.08
 	far = 14.0
 	_to = stations[0]
 	_from = _to
@@ -106,7 +106,7 @@ func set_override(xf: Variant, instant := false) -> void:
 
 
 ## Close-up on a flat thing facing +Z (a board): stand `dist` in front of it.
-func look_at_node(target: Node3D, dist := 0.64) -> void:
+func look_at_node(target: Node3D, dist := 0.86) -> void:
 	if target == null or _override != null:
 		return
 	var front := target.global_basis.z.normalized()

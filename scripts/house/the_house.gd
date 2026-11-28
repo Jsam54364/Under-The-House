@@ -185,7 +185,7 @@ func _turn_crank(turns: float) -> void:
 		return
 	AudioManager.play("lever", 0.6, -4.0)
 	var t := create_tween()
-	t.tween_property(crank, "rotation:x", crank.rotation.x + TAU * turns, 0.5 * turns + 0.15) \
+	t.tween_property(crank, "rotation:z", crank.rotation.z - TAU * turns, 0.5 * turns + 0.15) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 

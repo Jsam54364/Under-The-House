@@ -3,7 +3,7 @@ extends RefCounted
 ## Builds the chunky amber CRT theme and small UI helpers. Font sizes stay multiples of
 ## 10 so the 5x7 pixel font lands on whole pixels.
 
-const FONT_PATH := "res://assets/fonts/debtor.ttf"
+const FONT_PATH := "res://assets/fonts/debtor_bold.ttf"
 const AMBER := Color(1.0, 0.72, 0.25)
 const AMBER_DIM := Color(0.45, 0.3, 0.1)
 const GREEN := Color(0.45, 1.0, 0.55)
@@ -23,7 +23,7 @@ static func theme() -> Theme:
 		return _theme
 	var t := Theme.new()
 	t.default_font = font()
-	t.default_font_size = 30
+	t.default_font_size = 20
 	t.set_stylebox("normal", "Button", _box(INK, AMBER, 3))
 	t.set_stylebox("hover", "Button", _box(Color(0.1, 0.06, 0.02, 0.95), AMBER, 3))
 	t.set_stylebox("pressed", "Button", _box(AMBER, AMBER, 3))
@@ -41,8 +41,8 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "Panel", _box(INK, AMBER_DIM, 3, 18))
 	t.set_color("font_color", "Label", AMBER)
 	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.9))
-	t.set_constant("shadow_offset_x", "Label", 2)
-	t.set_constant("shadow_offset_y", "Label", 2)
+	t.set_constant("shadow_offset_x", "Label", 1)
+	t.set_constant("shadow_offset_y", "Label", 1)
 	t.set_constant("line_spacing", "Label", 6)
 	t.set_stylebox("normal", "LineEdit", _box(Color(0.0, 0.0, 0.0, 0.9), AMBER, 3, 10))
 	t.set_stylebox("focus", "LineEdit", _box(Color(0.0, 0.0, 0.0, 0.9), AMBER.lightened(0.3), 3, 10))
@@ -51,12 +51,12 @@ static func theme() -> Theme:
 	t.set_stylebox("slider", "HSlider", _box(Color(0.1, 0.06, 0.02), AMBER_DIM, 2, 4))
 	t.set_stylebox("grabber_area", "HSlider", _box(AMBER_DIM, AMBER_DIM, 0, 4))
 	t.set_stylebox("grabber_area_highlight", "HSlider", _box(AMBER, AMBER, 0, 4))
-	var grab := _square_icon(28, AMBER)
+	var grab := _square_icon(22, AMBER)
 	t.set_icon("grabber", "HSlider", grab)
-	t.set_icon("grabber_highlight", "HSlider", _square_icon(28, AMBER.lightened(0.3)))
+	t.set_icon("grabber_highlight", "HSlider", _square_icon(22, AMBER.lightened(0.3)))
 	t.set_stylebox("panel", "TooltipPanel", _box(INK, AMBER, 2, 8))
-	t.set_constant("separation", "VBoxContainer", 12)
-	t.set_constant("separation", "HBoxContainer", 12)
+	t.set_constant("separation", "VBoxContainer", 8)
+	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_stylebox("scroll", "VScrollBar", _box(Color(0, 0, 0, 0.4), AMBER_DIM, 0, 4))
 	t.set_stylebox("grabber", "VScrollBar", _box(AMBER_DIM, AMBER_DIM, 0, 4))
 	_theme = t
@@ -88,7 +88,7 @@ static func _square_icon(size: int, col: Color) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-static func label(text: String, size := 30, col := AMBER, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+static func label(text: String, size := 20, col := AMBER, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
@@ -98,11 +98,11 @@ static func label(text: String, size := 30, col := AMBER, align := HORIZONTAL_AL
 	return l
 
 
-static func button(text: String, cb: Callable, size := 30, min_w := 0) -> Button:
+static func button(text: String, cb: Callable, size := 20, min_w := 0) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
-	b.custom_minimum_size = Vector2(min_w, 64)
+	b.custom_minimum_size = Vector2(min_w, 48)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void:
 		AudioManager.play("button", randf_range(0.95, 1.05), -6.0)
@@ -111,7 +111,7 @@ static func button(text: String, cb: Callable, size := 30, min_w := 0) -> Button
 
 
 ## A centred modal panel over a dimmer. Returns {root, box}; add content to box.
-static func modal(parent: Node, min_w := 640, dim := 0.6) -> Dictionary:
+static func modal(parent: Node, min_w := 520, dim := 0.6) -> Dictionary:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.theme = theme()

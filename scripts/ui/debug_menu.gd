@@ -6,7 +6,7 @@ extends RefCounted
 
 
 static func open(parent: Node, main: Node) -> Control:
-	var m := UIKit.modal(parent, 860)
+	var m := UIKit.modal(parent, 670)
 	var box: VBoxContainer = m["box"]
 	var root: Control = m["root"]
 	box.add_child(UIKit.label("DEBUG", 40, UIKit.GREEN, HORIZONTAL_ALIGNMENT_CENTER))
@@ -54,18 +54,18 @@ static func open(parent: Node, main: Node) -> Control:
 		var cb: Callable = it[1]
 		var b := UIKit.button(it[0], func():
 			if cb.is_valid():
-				cb.call(), 30, 260)
+				cb.call(), 20, 200)
 		b.disabled = not cb.is_valid() or not run
 		grid.add_child(b)
 	var seed_row := HBoxContainer.new()
 	var edit := LineEdit.new()
 	edit.placeholder_text = "SEED"
 	edit.text = RNG.seed_to_code(GameState.seed_value)
-	edit.custom_minimum_size = Vector2(260, 64)
+	edit.custom_minimum_size = Vector2(200, 48)
 	seed_row.add_child(edit)
 	seed_row.add_child(UIKit.button("RESTART WITH SEED", func():
 		UIKit.close_modal(root)
-		main.call("start_new_run", RNG.code_to_seed(edit.text), "SEED " + edit.text.to_upper()), 30, 420))
+		main.call("start_new_run", RNG.code_to_seed(edit.text), "SEED " + edit.text.to_upper()), 20, 320))
 	box.add_child(seed_row)
-	box.add_child(UIKit.button("CLOSE", func(): UIKit.close_modal(root), 30, 200))
+	box.add_child(UIKit.button("CLOSE", func(): UIKit.close_modal(root), 20, 160))
 	return root
