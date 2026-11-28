@@ -67,10 +67,6 @@ func _process(delta: float) -> void:
 		_save_cache()
 		_on_ready()
 	if _ambience_on and ready_sounds:
-		_drip_timer -= delta
-		if _drip_timer <= 0.0:
-			_drip_timer = randf_range(2.5, 9.0)
-			play("drip", randf_range(0.8, 1.25), randf_range(-14.0, -6.0), "Ambience")
 		_groan_timer -= delta
 		if _groan_timer <= 0.0:
 			_groan_timer = randf_range(14.0, 34.0)

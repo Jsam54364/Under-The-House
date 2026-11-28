@@ -4,9 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-id = &"diag_up"
-display_name = "DIAGONAL"
+id = &"rise"
+display_name = "RISE"
 shape = Array[Vector2i]([Vector2i(0, 2), Vector2i(1, 1), Vector2i(2, 0)])
-multiplier = 1.5
+multiplier = 2.0
 full_grid = false
 exclusive = true

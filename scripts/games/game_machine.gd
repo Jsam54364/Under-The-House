@@ -9,6 +9,8 @@ signal actions_changed
 ## Ask the camera to lean in (true) or relax back to the station view (false).
 signal focus_requested(on: bool)
 signal play_finished(ctx: PlayContext)
+## Ask the camera to look closely at something (a paytable board, a screen).
+signal look_requested(target: Node3D)
 
 var station := ""
 var display_name := ""

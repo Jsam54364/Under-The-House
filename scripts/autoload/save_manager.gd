@@ -11,7 +11,7 @@ var meta: Dictionary = {}
 
 const DEFAULT_SETTINGS := {
 	"master": 0.9, "sfx": 0.9, "ambience": 0.75, "music": 0.7,
-	"scanlines": false, "haptics": true, "jitter": 1.0, "show_fps": false,
+	"scanlines": false, "haptics": true, "jitter": 1.0, "show_fps": false, "hi_res": false,
 }
 
 

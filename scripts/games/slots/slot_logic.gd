@@ -1,26 +1,105 @@
 class_name SlotLogic
 extends RefCounted
-## Pure slot rules (no nodes): rolling a weighted grid and finding scoring patterns.
+## Pure slot rules (no nodes): effective symbol values/chances and pattern multipliers
+## after run modifiers, rolling a weighted grid, and finding scoring patterns.
 ## grid[col][row] holds an index into config.symbols.
+##
+## Run modifiers (GameState.slot_mods, changed by charms/shop later):
+##   value:   {symbol_id: +int}       added to a symbol's value
+##   chance:  {symbol_id: x float}    multiplies a symbol's weight
+##   pattern: {pattern_id: +float}    added to a pattern's multiplier
+##   luck:    float                   shifts weight toward rarer symbols, away from curses
+
+const RARITY := [
+	{"name": "COMMON", "min": 17.0, "color": Color(0.72, 0.7, 0.62)},
+	{"name": "UNCOMMON", "min": 12.0, "color": Color(0.45, 0.95, 0.45)},
+	{"name": "RARE", "min": 8.0, "color": Color(0.4, 0.8, 1.0)},
+	{"name": "LEGENDARY", "min": 0.0, "color": Color(1.0, 0.62, 0.15)},
+]
+const CURSED_COLOR := Color(0.8, 0.35, 1.0)
 
 static var _placement_cache: Dictionary = {}
 
 
-static func roll(config: SlotConfig, rng: RandomNumberGenerator, weight_mods: Dictionary = {}) -> Array:
-	var weights: Array[float] = []
-	var total := 0.0
+static func empty_mods() -> Dictionary:
+	return {"value": {}, "chance": {}, "pattern": {}, "luck": 0.0}
+
+
+static func values(config: SlotConfig, mods: Dictionary) -> Array[float]:
+	var out: Array[float] = []
+	var add: Dictionary = mods.get("value", {})
 	for s in config.symbols:
-		var w := maxf(0.0, s.weight * float(weight_mods.get(s.id, 1.0)))
-		weights.append(w)
-		total += w
+		out.append(0.0 if s.cursed else float(s.value + int(add.get(String(s.id), 0))))
+	return out
+
+
+static func weights(config: SlotConfig, mods: Dictionary) -> Array[float]:
+	var chance: Dictionary = mods.get("chance", {})
+	var luck := float(mods.get("luck", 0.0))
+	# Rank symbols by base weight: 0 = most common. Luck favours higher ranks.
+	var order := range(config.symbols.size())
+	order.sort_custom(func(a, b): return config.symbols[a].weight > config.symbols[b].weight)
+	var rank := {}
+	var r := 0
+	for i in order:
+		if not config.symbols[i].cursed:
+			rank[i] = r
+			r += 1
+	var out: Array[float] = []
+	for i in config.symbols.size():
+		var s := config.symbols[i]
+		var w := s.weight * float(chance.get(String(s.id), 1.0))
+		if s.cursed:
+			w *= maxf(0.2, 1.0 - luck * 0.15)
+		else:
+			w *= 1.0 + luck * 0.12 * rank.get(i, 0)
+		out.append(maxf(0.0, w))
+	return out
+
+
+static func chances(config: SlotConfig, mods: Dictionary) -> Array[float]:
+	var w := weights(config, mods)
+	var total := 0.0
+	for x in w:
+		total += x
+	var out: Array[float] = []
+	for x in w:
+		out.append(100.0 * x / maxf(total, 0.0001))
+	return out
+
+
+static func multipliers(config: SlotConfig, mods: Dictionary) -> Dictionary:
+	var add: Dictionary = mods.get("pattern", {})
+	var out := {}
+	for p in config.patterns:
+		out[p.id] = p.multiplier + float(add.get(String(p.id), 0.0))
+	return out
+
+
+static func rarity(chance_pct: float, cursed: bool) -> Dictionary:
+	if cursed:
+		return {"name": "CURSED", "color": CURSED_COLOR}
+	for t in RARITY:
+		if chance_pct >= t["min"]:
+			return t
+	return RARITY[RARITY.size() - 1]
+
+
+static func roll(config: SlotConfig, rng: RandomNumberGenerator, w: Array = []) -> Array:
+	if w.is_empty():
+		for s in config.symbols:
+			w.append(s.weight)
+	var total := 0.0
+	for x in w:
+		total += x
 	var grid := []
 	for c in config.columns:
 		var col := []
 		for r in config.rows:
 			var roll_v := rng.randf() * total
-			var pick := weights.size() - 1
-			for i in weights.size():
-				roll_v -= weights[i]
+			var pick := w.size() - 1
+			for i in w.size():
+				roll_v -= w[i]
 				if roll_v < 0.0:
 					pick = i
 					break
@@ -56,9 +135,12 @@ static func placements(p: PatternData, cols: int, rows: int) -> Array:
 	return out
 
 
-## Returns {lines: [{pattern, cells, symbol, value}], cursed: int, voided: bool}.
+## Returns {lines: [{pattern, cells, symbol, value, sym_value, mult}], cursed, voided}.
+## `vals` (per symbol) and `mults` (per pattern id) default to the base data.
 ## Lines are sorted smallest value first so presentation builds to the biggest hit.
-static func evaluate(config: SlotConfig, grid: Array) -> Dictionary:
+static func evaluate(config: SlotConfig, grid: Array, vals: Array = [], mults: Dictionary = {}) -> Dictionary:
+	if vals.is_empty():
+		vals = values(config, {})
 	var cursed := 0
 	for c in grid.size():
 		for r in (grid[c] as Array).size():
@@ -66,6 +148,7 @@ static func evaluate(config: SlotConfig, grid: Array) -> Dictionary:
 				cursed += 1
 	var matches := []
 	for p in config.patterns:
+		var mult: float = mults.get(p.id, p.multiplier)
 		for cells in placements(p, grid.size(), (grid[0] as Array).size()):
 			var first: Vector2i = cells[0]
 			var sym: int = grid[first.x][first.y]
@@ -77,8 +160,8 @@ static func evaluate(config: SlotConfig, grid: Array) -> Dictionary:
 					ok = false
 					break
 			if ok:
-				matches.append({"pattern": p, "cells": cells, "symbol": sym,
-					"value": config.symbols[sym].value * p.multiplier})
+				matches.append({"pattern": p, "cells": cells, "symbol": sym, "sym_value": float(vals[sym]),
+					"mult": mult, "value": float(vals[sym]) * mult})
 	var lines := []
 	for m in matches:
 		var hidden := false

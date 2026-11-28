@@ -727,6 +727,205 @@ def sign_exit():
     save("sign_exit", rgb)
 
 
+# ---------------------------------------------------------------- stage 1b: labels & set dressing
+
+def label_button(name, symbol, base):
+    """Top cap of a round deck button with a printed symbol."""
+    w = h = 16
+    y, x = np.mgrid[0:h, 0:w]
+    r = np.sqrt((x - 7.5) ** 2 + (y - 7.5) ** 2)
+    b = np.array(base, float)
+    v = 0.6 - r / 20.0 + np.where((x + y) < 9, 0.2, 0)
+    rgb = ramp(stretch(v, 0.1, 1.0), [tuple(b * f) for f in (0.45, 0.65, 0.85, 1.0, 1.2)], dither=0.6)
+    ink = np.zeros((h, w), bool)
+    if symbol == "-":
+        ink[7:9, 3:13] = True
+    elif symbol == "+":
+        ink[7:9, 3:13] = True
+        ink[3:13, 7:9] = True
+    else:
+        ink |= text_mask(w, h, ["MAX"], size=10, y=5) if False else np.zeros((h, w), bool)
+        # "MAX" is too wide for 16px: draw a chunky up-arrow instead.
+        for i in range(5):
+            ink[3 + i, 7 - i:9 + i] = True
+        ink[8:13, 6:10] = True
+    rgb = mix(rgb, np.full((h, w, 3), (16, 10, 8), float), ink)
+    save(name, rgb, np.where(r <= 8.2, 1.0, 0.0))
+
+
+def key_cap(name, text):
+    """Ivory register key with a printed label (The House's deck)."""
+    w, h = 64, 24
+    y, x = np.mgrid[0:h, 0:w]
+    v = 0.62 + (noise(w, h, 2, 2, 401) - 0.5) * 0.2 - np.where((x < 2) | (y > h - 3), 0.3, 0) + np.where(y < 3, 0.15, 0)
+    rgb = ramp(stretch(v, 0.1, 1.0), IVORY)
+    tm = text_mask(w, h, [text], size=20)
+    rgb = mix(rgb, ramp(white(w, h, 402), IVORY[:2]), (fbm(w, h, 4, 2, 403) > 0.7) & ~dilate(tm, 1))
+    rgb = mix(rgb, np.full((h, w, 3), (24, 12, 8), float), tm)
+    save(name, rgb)
+
+
+def clock_face():
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    r = np.sqrt((x - 15.5) ** 2 + (y - 15.5) ** 2)
+    v = 0.65 + (noise(w, h, 3, 3, 411) - 0.5) * 0.25 - r / 60.0
+    rgb = ramp(stretch(v, 0.2, 1.0), IVORY)
+    a = np.arctan2(y - 15.5, x - 15.5)
+    for k in range(12):
+        ang = k * math.pi / 6
+        for rr in np.arange(11.0, 14.0 if k % 3 else 14.5, 0.5):
+            px, py = int(round(15.5 + math.cos(ang) * rr)), int(round(15.5 + math.sin(ang) * rr))
+            rgb[py, px] = (20, 16, 12)
+    rgb = mix(rgb, np.full((h, w, 3), (90, 70, 40), float), (r > 14.6) & (r <= 15.6))
+    stain = fbm(w, h, 3, 3, 412) > 0.62
+    rgb = mix(rgb, rgb * 0.75, stain)
+    save("clock_face", rgb, np.where(r <= 15.6, 1.0, 0.0))
+
+
+def cards():
+    """Atlas of four 16x24 cards: back, A spade, 7 heart, K diamond."""
+    w, h = 64, 24
+    rgb = np.zeros((h, w, 3))
+    yy, xx = np.mgrid[0:h, 0:16]
+    back = np.full((h, 16, 3), (120, 20, 20), float)
+    lattice = ((xx + yy) % 4 == 0) | ((xx - yy) % 4 == 0)
+    back = mix(back, np.full((h, 16, 3), (170, 60, 50), float), lattice)
+    border = (xx == 0) | (xx == 15) | (yy == 0) | (yy == 23) | (xx == 2) | (xx == 13) | (yy == 2) | (yy == 21)
+    back = mix(back, np.full((h, 16, 3), (220, 210, 190), float), border)
+    rgb[:, 0:16] = back
+    faces = [("A", (14, 12, 12), [(7, 10), (8, 10), (6, 11), (7, 11), (8, 11), (9, 11), (7, 12), (8, 12), (7, 13), (8, 13)]),
+             ("7", (180, 20, 20), [(5, 7), (10, 7), (5, 11), (10, 11), (5, 15), (10, 15), (7, 9)]),
+             ("K", (180, 20, 20), [(7, 9), (6, 10), (8, 10), (7, 11), (6, 12), (8, 12), (7, 13)])]
+    for i, (ch, col, pips) in enumerate(faces):
+        x0 = 16 * (i + 1)
+        face = np.full((h, 16, 3), (226, 220, 204), float)
+        face = mix(face, np.full((h, 16, 3), (150, 140, 120), float), (xx == 0) | (xx == 15) | (yy == 0) | (yy == 23))
+        tm = text_mask(16, h, [ch], size=10, x=2, y=2)
+        face = mix(face, np.full((h, 16, 3), col, float), tm)
+        for (px, py) in pips:
+            face[py, px] = col
+        face = mix(face, face * 0.8, fbm(16, h, 2, 3, 420 + i) > 0.62)
+        rgb[:, x0:x0 + 16] = face
+    save("cards", rgb)
+
+
+def newspaper():
+    w, h = 32, 40
+    y, x = np.mgrid[0:h, 0:w]
+    v = 0.6 + (noise(w, h, 3, 4, 431) - 0.5) * 0.3
+    rgb = ramp(stretch(v), [(96, 92, 80), (124, 120, 104), (150, 146, 128), (172, 168, 150)])
+    head = text_mask(w, h, ["CASINO"], size=10, y=2) | text_mask(w, h, ["CLOSES"], size=10, y=11)
+    rgb = mix(rgb, np.full((h, w, 3), (24, 22, 20), float), head)
+    lines = ((y > 21) & ((y % 3) == 0) & (x > 1) & (x < w - 2) & ((x < 15) | (x > 16)))
+    rgb = mix(rgb, np.full((h, w, 3), (70, 68, 60), float), lines & (white(w, h, 432) > 0.25))
+    rgb = mix(rgb, rgb * 0.7, fbm(w, h, 2, 3, 433) > 0.6)
+    save("newspaper", rgb)
+
+
+def cobweb():
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    cx, cy = 16, 0
+    r = np.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+    a = np.arctan2(y - cy, x - cx)
+    spokes = np.zeros((h, w), bool)
+    for k in range(7):
+        ang = 0.25 + k * (math.pi - 0.5) / 6
+        spokes |= np.abs(np.sin(a - ang)) * r < 0.6
+    rings = (np.abs((r % 5.0) - 2.5) < 0.45) & (r < 30)
+    web = (spokes | rings) & (r < 31) & (white(w, h, 441) > 0.15)
+    rgb = np.full((h, w, 3), (190, 190, 180), float)
+    save("cobweb", rgb, np.where(web, 1.0, 0.0))
+
+
+def stain(name, color, seed, drips=True):
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    f = fbm(w, h, 3, 3, seed, 5)
+    r = np.sqrt((x - 15.5) ** 2 + (y - 12) ** 2) / 16.0
+    m = f - r * 0.55 > 0.28
+    if drips:
+        rng = np.random.default_rng(seed)
+        for _ in range(5):
+            cx = rng.integers(8, 24)
+            m[16:16 + rng.integers(4, 15), cx] = True
+    rgb = ramp(stretch(f, 0.3, 0.8), [tuple(np.array(color) * k) for k in (0.6, 0.8, 1.0)])
+    save(name, rgb, np.where(m, 1.0, 0.0))
+
+
+def puddle():
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    f = fbm(w, h, 3, 3, 451, 4)
+    r = np.sqrt(((x - 15.5) / 15) ** 2 + ((y - 15.5) / 12) ** 2)
+    m = (f - r * 0.6) > 0.05
+    rgb = ramp(stretch(f, 0.3, 0.8), [(8, 10, 10), (14, 18, 18), (24, 30, 30), (60, 70, 70)])
+    rgb = mix(rgb, np.full((h, w, 3), (110, 120, 115), float), (np.abs((x - y) - 4) < 1) & m & (r < 0.7))
+    save("puddle", rgb, np.where(m, 1.0, 0.0))
+
+
+def tally():
+    w, h = 32, 16
+    m = np.zeros((h, w), bool)
+    rng = np.random.default_rng(461)
+    x = 2
+    for g in range(3):
+        for k in range(4):
+            top = 2 + rng.integers(0, 2)
+            for yy in range(top, 13):
+                m[yy, x + k * 2 + (1 if yy > 8 and rng.random() < 0.3 else 0)] = True
+        for k in range(9):
+            m[11 - k, x - 1 + k] = True
+        x += 10
+    rgb = np.full((h, w, 3), (170, 160, 140), float)
+    save("scratch_tally", rgb, np.where(m, 1.0, 0.0))
+
+
+def poster_missing():
+    w, h = 32, 48
+    y, x = np.mgrid[0:h, 0:w]
+    v = 0.6 + (fbm(w, h, 3, 4, 471) - 0.5) * 0.4
+    rgb = ramp(stretch(v), [(110, 104, 90), (140, 134, 116), (168, 162, 142), (190, 184, 162)])
+    rgb = mix(rgb, np.full((h, w, 3), (20, 18, 16), float), text_mask(w, h, ["MISSING"], size=10, y=2))
+    face = ((x - 15.5) ** 2 / 64 + (y - 22) ** 2 / 100) < 1
+    edge = face & ~(((x - 15.5) ** 2 / 46 + (y - 22) ** 2 / 78) < 1)
+    feats = ((y == 20) & ((x == 12) | (x == 19))) | ((y == 27) & (np.abs(x - 15.5) < 4))
+    rgb = mix(rgb, np.full((h, w, 3), (40, 36, 32), float), edge | feats)
+    rgb = mix(rgb, np.full((h, w, 3), (60, 54, 48), float), text_mask(w, h, ["SEEN", "HIM?"], size=10, y=33, spacing=1))
+    torn = (fbm(w, h, 6, 6, 472) > 0.62) & ((y < 4) | (x < 3) | (y > h - 6))
+    save("poster_missing", rgb, np.where(torn, 0.0, 1.0))
+
+
+def glass(name, base, seed):
+    w = h = 16
+    y, x = np.mgrid[0:h, 0:w]
+    v = 0.4 + np.where((x % 16) < 3, 0.5, 0) + (noise(w, h, 2, 4, seed) - 0.5) * 0.3
+    b = np.array(base, float)
+    save(name, ramp(stretch(v, 0.0, 1.0), [tuple(b * f) for f in (0.4, 0.7, 1.0, 1.6)], dither=0.7))
+
+
+def paint_can():
+    w = h = 16
+    y, x = np.mgrid[0:h, 0:w]
+    v = 0.6 + (noise(w, h, 2, 2, 481) - 0.5) * 0.3
+    rgb = ramp(stretch(v), [(60, 62, 64), (90, 92, 96), (120, 122, 126)])
+    label = (y > 4) & (y < 12)
+    rgb = mix(rgb, np.full((h, w, 3), (150, 120, 30), float), label)
+    rgb = mix(rgb, np.full((h, w, 3), (40, 30, 10), float), label & (y == 8) & (x % 3 != 0))
+    drip = (fbm(w, h, 4, 2, 482) > 0.6) & (y < 6)
+    rgb = mix(rgb, np.full((h, w, 3), (170, 140, 40), float), drip)
+    save("paint_can", rgb)
+
+
+def cloth():
+    w = h = 32
+    y, x = np.mgrid[0:h, 0:w]
+    weave = ((x + y) % 4 < 2) * 0.12
+    v = 0.45 + weave + (fbm(w, h, 4, 4, 491) - 0.5) * 0.5
+    save("cloth", ramp(stretch(v), [(18, 16, 20), (30, 28, 34), (44, 40, 48), (58, 54, 62)]))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     eye_red()
@@ -771,6 +970,25 @@ def main():
     roulette_layout()
     roulette_wheel()
     dealer_face()
+    label_button("label_minus", "-", (200, 196, 184))
+    label_button("label_plus", "+", (210, 170, 60))
+    label_button("label_max", "^", (190, 50, 40))
+    key_cap("key_all", "ALL")
+    key_cap("key_half", "1/2")
+    key_cap("key_pay", "PAY")
+    clock_face()
+    cards()
+    newspaper()
+    cobweb()
+    stain("stain_wall", (40, 30, 18), 455)
+    stain("stain_rust", (90, 42, 16), 456)
+    puddle()
+    tally()
+    poster_missing()
+    glass("glass_green", (30, 80, 40), 501)
+    glass("glass_brown", (90, 50, 16), 502)
+    paint_can()
+    cloth()
     crt_text("crt_poker_idle", ["DRAW", "OR DIE", "-SOON-"], (90, 255, 120))
     print("textures ->", OUT, len(os.listdir(OUT)), "files")
 

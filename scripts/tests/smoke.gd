@@ -34,8 +34,8 @@ func _cfg() -> SlotConfig:
 func _test_data() -> void:
 	var cfg := _cfg()
 	check(cfg != null, "slot config loads")
-	check(cfg.symbols.size() == 7, "7 symbols")
-	check(cfg.patterns.size() == 9, "9 patterns")
+	check(cfg.symbols.size() == 8, "8 symbols")
+	check(cfg.patterns.size() == 12, "12 patterns")
 	var cursed := 0
 	for s in cfg.symbols:
 		if s.cursed:
@@ -85,8 +85,24 @@ func _test_slot_rules() -> void:
 	var names := []
 	for l in r2["lines"]:
 		names.append(String((l["pattern"] as PatternData).id))
-	check(names == ["row5"], "full row hides 3s and 4s (got %s)" % [names])
-	check(is_equal_approx(SlotLogic.base_for(r2, 3), 8 * 4.0 * 3), "row5 sevens base = value x mult x bet")
+	check(names == ["row"], "full row hides 3s and 4s (got %s)" % [names])
+	check(is_equal_approx(SlotLogic.base_for(r2, 3), 7 * 3.0 * 3), "full row of sevens = value x mult x bet")
+	# Run modifiers: +2 value on sevens and +1 on the FULL ROW multiplier.
+	var mods := SlotLogic.empty_mods()
+	mods["value"]["seven"] = 2
+	mods["pattern"]["row"] = 1.0
+	var r2m := SlotLogic.evaluate(cfg, g2, SlotLogic.values(cfg, mods), SlotLogic.multipliers(cfg, mods))
+	check(is_equal_approx(SlotLogic.base_for(r2m, 1), 9 * 4.0), "value and multiplier modifiers apply")
+	var lucky := SlotLogic.empty_mods()
+	lucky["luck"] = 3.0
+	var c0 := SlotLogic.chances(cfg, SlotLogic.empty_mods())
+	var c1 := SlotLogic.chances(cfg, lucky)
+	check(c1[_idx(cfg, &"seven")] > c0[_idx(cfg, &"seven")] and c1[_idx(cfg, &"eye")] < c0[_idx(cfg, &"eye")], "luck favours rare symbols over the curse")
+	var total := 0.0
+	for x in c0:
+		total += x
+	check(absf(total - 100.0) < 0.01, "chances sum to 100%")
+	check(SlotLogic.rarity(c0[_idx(cfg, &"seven")], false)["name"] == "LEGENDARY", "seven is legendary")
 	# Jackpot grid includes the jackpot line.
 	var r3 := SlotLogic.evaluate(cfg, _grid_of(cfg, &"lemon"))
 	var has_jp := false
@@ -109,9 +125,20 @@ func _test_slot_rules() -> void:
 		g5[cell.x][cell.y] = bell
 	var zig := false
 	for l in SlotLogic.evaluate(cfg, g5)["lines"]:
-		if (l["pattern"] as PatternData).id == &"zig":
+		if (l["pattern"] as PatternData).id == &"fang":
 			zig = true
-	check(zig, "zig pattern found")
+	check(zig, "FANG (V) pattern found")
+	# THE PIT: a ring around the centre hides the trios and pillars inside it.
+	var g6 := []
+	for c in 5:
+		g6.append([_idx(cfg, ids[c % 5]), _idx(cfg, ids[(c + 2) % 5]), _idx(cfg, ids[(c + 4) % 5])])
+	var key := _idx(cfg, &"key")
+	for cell in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 1), Vector2i(3, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2)]:
+		g6[cell.x][cell.y] = key
+	var pit_names := []
+	for l in SlotLogic.evaluate(cfg, g6)["lines"]:
+		pit_names.append(String((l["pattern"] as PatternData).id))
+	check(pit_names == ["pit"], "THE PIT hides the lines inside it (got %s)" % [pit_names])
 
 
 func _test_rtp() -> void:
@@ -165,6 +192,12 @@ func _test_economy() -> void:
 	GameState.abandon_run()
 
 
+func _screen_pos(main: Node, world: Vector3) -> Vector2:
+	var vp: SubViewport = main.view.viewport
+	var p: Vector2 = main.cam.unproject_position(world)
+	return p / Vector2(vp.size) * get_viewport().get_visible_rect().size
+
+
 func _test_game_scene() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -185,6 +218,23 @@ func _test_game_scene() -> void:
 		t += 1.0 / 60.0
 	check(not GameState.busy, "slot play resolves")
 	check(GameState.plays_left == before_plays - 1, "pull spends one play")
+	# Diegetic input: tap the lever through the real raycast path.
+	main.cam.go_to_name("Slots", true)
+	for i in 3:
+		await get_tree().physics_frame
+	var plays_now := GameState.plays_left
+	main.tap_at(_screen_pos(main, main.slots.lever.global_position + Vector3(0, 0.25, 0)))
+	check(GameState.busy, "tapping the lever pulls it")
+	t = 0.0
+	while GameState.busy and t < 20.0:
+		await get_tree().process_frame
+		t += 1.0 / 60.0
+	check(GameState.plays_left == plays_now - 1, "lever tap spent a play")
+	var bet_before := GameState.slot_bet
+	GameState.add_coins(100)
+	main.tap_at(_screen_pos(main, main.slots.buttons[&"BtnBetUp"].global_position))
+	check(GameState.slot_bet > bet_before, "tapping BET UP raises the bet (%d -> %d)" % [bet_before, GameState.slot_bet])
+	GameState.slot_bet = 1
 	main.slots.force_next = "jackpot"
 	var coins_before := GameState.coins
 	main.slots.do_action(&"pull")
@@ -198,17 +248,28 @@ func _test_game_scene() -> void:
 		await get_tree().process_frame
 	check(main.cam.station_name() == "House", "station switch to The House")
 	var coins := GameState.coins
-	main.house.do_action(&"deposit_all")
+	main.tap_at(_screen_pos(main, main.house.keys[&"deposit_all"].global_position))
 	t = 0.0
 	await get_tree().process_frame
 	while GameState.busy and t < 10.0:
 		await get_tree().process_frame
 		t += 1.0 / 60.0
 	check(GameState.coins == 0 and GameState.banked >= coins, "deposit all at The House")
-	main._pay_early()
-	for i in 5:
+	main.tap_at(_screen_pos(main, main.house.keys[&"pay"].global_position))
+	t = 0.0
+	await get_tree().process_frame
+	while (GameState.busy or GameState.deadline < 2) and t < 15.0:
 		await get_tree().process_frame
-	check(GameState.deadline == 2, "pay debt from The House")
+		t += 1.0 / 60.0
+	check(GameState.deadline == 2, "PAY key pays the debt")
+	check(GameState.phase == GameState.Phase.PLAYING and GameState.plays_left == GameState.plays_max, "next round starts after the CRT summary")
+	main._step_station(-1)
+	for i in 50:
+		await get_tree().process_frame
+	main.tap_at(_screen_pos(main, main.room.anchors["House"].origin + Vector3(0, 1.8, 0)))
+	for i in 50:
+		await get_tree().process_frame
+	check(main.cam.station_name() == "House", "tapping The House from the slots walks over")
 	GameState.abandon_run()
 	main.queue_free()
 	await get_tree().process_frame

@@ -34,3 +34,6 @@ signal run_won(summary: Dictionary)
 signal house_says(text: String, mood: StringName)
 signal big_win(amount: int, ratio: float)
 signal play_busy_changed(busy: bool)
+signal slot_mods_changed()
+## Short floating text for whatever the player just tapped.
+signal tooltip(text: String)

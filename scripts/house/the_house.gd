@@ -1,8 +1,12 @@
 class_name TheHouse
 extends GameMachine
-## The grinning coin-op register that owns your debt. Deposit coins into its mouth to
-## bank them (they earn interest and count toward the deadline), pay a deadline early,
-## or end the round. It talks in pitched-down gibberish and its jaw chomps.
+## The grinning coin-op register that owns your debt. Everything is done on the machine:
+##   ALL / 1/2 keys   deposit coins into its mouth (banked coins earn interest, pay debt)
+##   PAY key          pay the deadline early (bonus tickets)
+##   Crank            end the round (crank twice if you still have plays)
+##   Eyes             poke them, if you dare
+## Its forehead CRT shows the debt, the bank, coins in hand and tickets, and plays the
+## round summary. It talks in pitched-down gibberish and its jaw chomps.
 
 signal end_round_requested
 signal pay_requested
@@ -35,6 +39,8 @@ var _jaw_target := 0.0
 var _time := 0.0
 var _idle_timer := 30.0
 var _confirm_end := false
+var crank: Node3D
+var keys: Dictionary = {}
 var _coin_mesh: Mesh
 var _coin_mats: Array = []
 
@@ -94,59 +100,125 @@ func _ready() -> void:
 	EventBus.plays_changed.connect(func(_v, _m): actions_changed.emit())
 	EventBus.play_busy_changed.connect(func(_b): actions_changed.emit())
 	EventBus.round_started.connect(_on_round_started)
+	EventBus.coins_changed.connect(func(_v, _d) -> void: screen.queue_redraw())
+	_setup_interactables(model)
 
 
-func status_text() -> String:
-	if not GameState.run_active:
-		return ""
-	if GameState.can_pay_early():
-		return "YOU CAN PAY THE DEBT NOW."
-	if GameState.plays_left <= 0:
-		return "DEPOSIT, THEN END THE ROUND."
-	return "BANKED COINS EARN %d%% A ROUND." % int(round(GameState.config.interest_rate * 100.0))
+func _setup_interactables(model: Node3D) -> void:
+	var body := Interactable.wrap(model, &"goto", station, display_name, Callable(), 0.02, false, true)
+	body.travel = true
+	var free := func() -> bool:
+		return GameState.run_active and GameState.phase == GameState.Phase.PLAYING and not GameState.busy and not busy
+	for pair in [["KeyAll", &"deposit_all", "DEPOSIT ALL"], ["KeyHalf", &"deposit_half", "DEPOSIT HALF"],
+			["KeyPay", &"pay", "PAY THE DEBT"]]:
+		var n := model.find_child(pair[0], true, false) as Node3D
+		if n == null:
+			continue
+		keys[pair[1]] = n
+		var it := Interactable.wrap(n, pair[1], station, pair[2], free, 0.02)
+		it.activated.connect(_on_tap)
+	crank = model.find_child("Crank", true, false) as Node3D
+	if crank:
+		var c := Interactable.wrap(crank, &"end_round", station, "END THE ROUND", free, 0.04)
+		c.activated.connect(_on_tap)
+	for e in ["EyeL", "EyeR"]:
+		var n2 := model.find_child(e, true, false) as Node3D
+		if n2:
+			var it2 := Interactable.wrap(n2, &"poke", station, "", Callable(), 0.02, false)
+			it2.activated.connect(_on_tap)
 
 
-func get_actions() -> Array:
-	var active := GameState.run_active and GameState.phase == GameState.Phase.PLAYING
-	var free := active and not GameState.busy and not busy
-	var acts := [
-		{"id": &"deposit_all", "label": "DEPOSIT ALL", "enabled": free and GameState.coins > 0, "style": "main"},
-		{"id": &"deposit_half", "label": "HALF", "enabled": free and GameState.coins >= 2, "style": "small"},
-	]
-	if GameState.can_pay_early() and GameState.round_i < GameState.rounds_per_deadline():
-		acts.append({"id": &"pay", "label": "PAY DEBT", "enabled": free, "style": "main"})
-	var end_label := "END ROUND"
-	if _confirm_end:
-		end_label = "SURE? %d LEFT" % GameState.plays_left
-	elif GameState.round_i >= GameState.rounds_per_deadline():
-		end_label = "SETTLE DEBT"
-	acts.append({"id": &"end_round", "label": end_label, "enabled": free,
-		"style": "danger" if GameState.plays_left > 0 else "main"})
-	return acts
+func _on_tap(it: Interactable) -> void:
+	do_action(it.id)
 
 
 func do_action(id: StringName) -> void:
 	match id:
-		&"deposit_all":
-			_deposit(GameState.coins)
-		&"deposit_half":
-			_deposit(int(floor(GameState.coins / 2.0)))
+		&"deposit_all", &"deposit_half":
+			_press_key(id)
+			if GameState.coins <= 0:
+				AudioManager.play("thunk", 0.7, -4.0)
+				EventBus.tooltip.emit("NOTHING IN HAND")
+				return
+			var amount := GameState.coins if id == &"deposit_all" else maxi(1, int(floor(GameState.coins / 2.0)))
+			EventBus.tooltip.emit("DEPOSIT %s\u00a2" % Fmt.coins(amount))
+			_deposit(amount)
 		&"pay":
-			pay_requested.emit()
+			_press_key(id)
+			if GameState.can_pay_early() and GameState.round_i < GameState.rounds_per_deadline():
+				pay_requested.emit()
+			elif GameState.shortfall() > 0:
+				AudioManager.play("thunk", 0.6, -2.0)
+				EventBus.tooltip.emit("%s\u00a2 SHORT" % Fmt.coins(GameState.shortfall()))
+				EventBus.house_says.emit(["YOU'RE %s\u00a2 SHORT.", "NOT ENOUGH. BANK %s\u00a2 MORE."].pick_random() % Fmt.coins(GameState.shortfall()), &"smug")
+			else:
+				EventBus.tooltip.emit("LAST ROUND: TURN THE CRANK TO SETTLE")
 		&"end_round":
 			if GameState.plays_left > 0 and not _confirm_end:
 				_confirm_end = true
-				actions_changed.emit()
-				get_tree().create_timer(2.5).timeout.connect(func():
-					_confirm_end = false
-					actions_changed.emit())
+				_turn_crank(0.35)
+				EventBus.tooltip.emit("%d PLAYS LEFT. CRANK AGAIN TO END THE ROUND." % GameState.plays_left)
+				get_tree().create_timer(4.0).timeout.connect(func(): _confirm_end = false)
 				return
 			_confirm_end = false
+			_turn_crank(1.0)
 			end_round_requested.emit()
+		&"poke":
+			AudioManager.play("void", 1.6, -10.0)
+			EventBus.house_says.emit(["DON'T.", "THAT'S MY EYE.", "TOUCH ME AGAIN. I DARE YOU.", "STOP THAT."].pick_random(), &"annoyed")
+
+
+func _press_key(id: StringName) -> void:
+	var n: Node3D = keys.get(id)
+	if n == null:
+		return
+	var base: Vector3 = n.get_meta("base_pos", n.position)
+	n.set_meta("base_pos", base)
+	var t := create_tween()
+	t.tween_property(n, "position", base + n.basis.y * -0.015, 0.05)
+	t.tween_property(n, "position", base, 0.14)
+	AudioManager.play("button", 0.7, -4.0)
+
+
+func _turn_crank(turns: float) -> void:
+	if crank == null:
+		return
+	AudioManager.play("lever", 0.6, -4.0)
+	var t := create_tween()
+	t.tween_property(crank, "rotation:x", crank.rotation.x + TAU * turns, 0.5 * turns + 0.15) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+## Play the round summary on the CRT: pages of big text, with sounds. Awaitable.
+func present_round(res: Dictionary) -> void:
+	_set_busy(true)
+	var pages := []
+	if res.get("paid", false):
+		pages.append(["DEBT\nPAID", HouseScreen.GREEN, "kaching"])
+		if int(res.get("bonus_tickets", 0)) > 0:
+			pages.append(["TICKETS\n+%d \u00a4" % int(res["bonus_tickets"]), HouseScreen.GREEN, "bell"])
+		if not res.get("won", false):
+			pages.append(["NEXT DEBT\n%s\u00a2" % Fmt.coins(GameState.target()), HouseScreen.RED, "thunk"])
+	else:
+		pages.append(["ROUND %d\nOVER" % int(res.get("round", 1)), HouseScreen.GREEN, "thunk"])
+	if int(res.get("interest", 0)) > 0:
+		pages.append(["INTEREST\n+%s\u00a2" % Fmt.coins(int(res["interest"])), HouseScreen.GREEN, "kaching"])
+	if int(res.get("tickets", 0)) > 0:
+		pages.append(["TICKETS\n+%d \u00a4" % int(res["tickets"]), HouseScreen.GREEN, "bell"])
+	for pg in pages:
+		screen.show_page(pg[0], pg[1])
+		AudioManager.play(pg[2], 1.0 if pg[2] != "bell" else 1.3, -3.0)
+		await get_tree().create_timer(1.15).timeout
+	screen.show_page("", HouseScreen.GREEN)
+	_set_busy(false)
 
 
 func on_station_exit() -> void:
 	_confirm_end = false
+
+
+func status_text() -> String:
+	return "KEYS: DEPOSIT ALL \u2022 HALF \u2022 PAY   CRANK: END ROUND"
 
 
 func _deposit(amount: int) -> void:

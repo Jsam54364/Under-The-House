@@ -7,11 +7,11 @@ signal station_changed(index: int, station_name: String)
 
 ## Framing per station, in the machine's local space (machine front faces +Z).
 const FRAMING := {
-	"Slots": {"eye": Vector3(0.0, 1.42, 1.72), "look": Vector3(0.0, 1.27, 0.0)},
-	"House": {"eye": Vector3(0.0, 1.98, 1.45), "look": Vector3(0.0, 1.93, 0.0)},
-	"Blackjack": {"eye": Vector3(0.0, 1.72, 1.45), "look": Vector3(0.0, 1.22, 0.25)},
+	"Slots": {"eye": Vector3(0.0, 1.42, 1.8), "look": Vector3(0.0, 1.2, 0.0)},
+	"House": {"eye": Vector3(0.0, 1.86, 1.95), "look": Vector3(0.0, 1.8, 0.0)},
+	"Blackjack": {"eye": Vector3(0.0, 1.72, 1.45), "look": Vector3(0.0, 1.15, 0.25)},
 	"Roulette": {"eye": Vector3(0.1, 1.62, 1.3), "look": Vector3(0.1, 0.86, 0.0)},
-	"Poker": {"eye": Vector3(0.0, 1.45, 1.6), "look": Vector3(0.0, 1.28, 0.0)},
+	"Poker": {"eye": Vector3(0.0, 1.45, 1.6), "look": Vector3(0.0, 1.25, 0.0)},
 }
 ## Lean-in framings used while a machine is resolving a play.
 const FOCUS := {
@@ -32,6 +32,7 @@ var _t := 1.0
 var _trauma := 0.0
 var _time := 0.0
 var _override: Variant = null  # a Transform3D that replaces the station (title/death shots)
+var looking := false            # close-up on a board / screen; any tap returns
 
 
 func setup(anchors: Dictionary) -> void:
@@ -69,6 +70,7 @@ func index_of(station: String) -> int:
 func go_to(i: int, instant := false) -> void:
 	if stations.is_empty():
 		return
+	looking = false
 	i = posmod(i, stations.size())
 	_from = _current_base()
 	_to = stations[i]
@@ -101,6 +103,27 @@ func set_override(xf: Variant, instant := false) -> void:
 	_override = xf
 	_to = xf if xf != null else stations[index]
 	_t = 1.0 if instant else 0.0
+
+
+## Close-up on a flat thing facing +Z (a board): stand `dist` in front of it.
+func look_at_node(target: Node3D, dist := 0.64) -> void:
+	if target == null or _override != null:
+		return
+	var front := target.global_basis.z.normalized()
+	var c := target.global_position
+	_from = _current_base()
+	_to = Transform3D(Basis(), c + front * dist).looking_at(c, Vector3.UP)
+	_t = 0.0
+	looking = true
+
+
+func stop_looking() -> void:
+	if not looking:
+		return
+	looking = false
+	_from = _current_base()
+	_to = stations[index]
+	_t = 0.0
 
 
 ## Lean in toward the current machine's screen (or back out).
@@ -138,12 +161,13 @@ func _process(delta: float) -> void:
 		if _t >= 1.0:
 			moving = false
 	var base := _current_base()
-	# Breathing sway.
-	var sway := Vector3(sin(_time * 0.7) * 0.004, sin(_time * 1.1) * 0.003, 0.0)
-	var rot := Vector3(sin(_time * 0.5) * 0.002, sin(_time * 0.37) * 0.003, 0.0)
+	# No idle sway: with PS1 vertex snapping any constant drift makes the whole room
+	# crawl and shimmer. The camera only moves on purpose (travel, shake).
+	var sway := Vector3.ZERO
+	var rot := Vector3.ZERO
 	# Trauma shake (squared for a punchy falloff).
 	var s := _trauma * _trauma
-	if s > 0.0:
+	if s > 0.0001:
 		rot += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.05 * s
 		sway += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * 0.03 * s
 		_trauma = maxf(0.0, _trauma - delta * 1.6)

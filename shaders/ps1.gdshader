@@ -7,7 +7,9 @@ global uniform vec2 ps1_res;
 global uniform float ps1_jitter;
 global uniform float ps1_affine;
 
-uniform sampler2D albedo_tex : source_color, filter_nearest, repeat_enable;
+// Nearest texels up close, nearest mip levels in the distance: keeps the crunchy PS1 look
+// without far floors and walls crawling into moire.
+uniform sampler2D albedo_tex : source_color, filter_nearest_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float ao_strength = 1.0;
 uniform float ao_gamma = 0.55;
@@ -19,6 +21,8 @@ uniform float affine_amount = 1.0;
 uniform float snap_amount = 1.0;
 uniform bool alpha_cut = false;
 uniform vec2 uv_offset = vec2(0.0);
+// Tappable objects glint / flash through this (0..1).
+uniform float highlight = 0.0;
 
 varying vec3 v_affine;
 
@@ -46,4 +50,5 @@ void fragment() {
 	float ao = mix(1.0, pow(clamp(COLOR.r, 0.0, 1.0), ao_gamma), ao_strength);
 	ALBEDO = tex.rgb * tint.rgb * ao;
 	EMISSION = (emission_color * emission_energy + tex.rgb * tex_emission) * (1.0 + glow_pulse) * ao;
+	EMISSION += (tex.rgb * 0.9 + vec3(0.3, 0.2, 0.08)) * highlight;
 }

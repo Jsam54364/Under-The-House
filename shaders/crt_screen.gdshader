@@ -23,8 +23,21 @@ void vertex() {
 	POSITION = clip;
 }
 
+vec3 sample_screen(vec2 uv) {
+	// When a texel covers less than a screen pixel (far away / steep angle), average a
+	// few taps so text and reels don't sparkle.
+	vec2 fp = fwidth(uv) * tex_size;
+	float k = max(fp.x, fp.y);
+	if (k <= 1.1) {
+		return texture(screen_tex, uv).rgb;
+	}
+	vec2 o = 0.35 * fwidth(uv);
+	return (texture(screen_tex, uv + vec2(-o.x, -o.y)).rgb + texture(screen_tex, uv + vec2(o.x, -o.y)).rgb
+		+ texture(screen_tex, uv + vec2(-o.x, o.y)).rgb + texture(screen_tex, uv + vec2(o.x, o.y)).rgb) * 0.25;
+}
+
 void fragment() {
-	vec3 c = texture(screen_tex, UV).rgb * tint;
+	vec3 c = sample_screen(UV) * tint;
 	float row = fract(UV.y * tex_size.y);
 	c *= 0.8 + 0.2 * step(0.5, row);
 	vec2 d = UV - 0.5;

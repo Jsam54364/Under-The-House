@@ -1,9 +1,20 @@
 extends Node
-## Builds the game (retro render pipeline, room, machines, camera, HUD, menus) and runs
-## the high-level flow: title -> run -> round summaries -> deadline -> death or escape.
+## Builds the game (retro render pipeline, room, machines, camera, overlay, menus) and
+## runs the flow: title -> run -> rounds (summaries on The House's CRT) -> death/escape.
+##
+## Input is diegetic: tap things in the room (lever, buttons, keys, crank, boards, door),
+## tap another machine to walk over to it, swipe left/right to turn, swipe down at the
+## slots to pull. The only on-screen button is the small menu button.
 
-const STATION_LABELS := {"Slots": "SLOTS", "House": "THE HOUSE", "Blackjack": "BLACKJACK",
-	"Roulette": "ROULETTE", "Poker": "POKER"}
+const STATION_LABELS := {"Slots": "DEAD MAN'S REELS", "House": "THE HOUSE", "Blackjack": "HOLLIS DEALS 21",
+	"Roulette": "WHEEL OF RUIN", "Poker": "DRAW OR DIE"}
+const HINTS := {
+	"Slots": "TAP THE LEVER (OR SWIPE DOWN)  •  BUTTONS SET THE BET  •  TAP A BOARD TO READ IT",
+	"House": "KEYS: DEPOSIT ALL / HALF / PAY THE DEBT  •  CRANK: END THE ROUND",
+	"Blackjack": "OUT OF ORDER. HOLLIS IS STILL BEING WOUND UP.",
+	"Roulette": "OUT OF ORDER. THE WHEEL IS JAMMED.",
+	"Poker": "OUT OF ORDER. SOMEONE TOOK THE DECK.",
+}
 
 var view: RetroView
 var room: Room
@@ -21,11 +32,13 @@ var _press_pos := Vector2.ZERO
 var _pressing := false
 var _dread_key := -1
 var _active_machine: GameMachine
+var _hinted: Dictionary = {}
 
 
 func _ready() -> void:
 	view = RetroView.new()
 	add_child(view)
+	view.set_hi_res(bool(SaveManager.settings().get("hi_res", false)))
 	room = Room.new()
 	view.world_root.add_child(room)
 
@@ -46,13 +59,17 @@ func _ready() -> void:
 
 	hud = Hud.new()
 	add_child(hud)
-	hud.station_step.connect(_step_station)
 	hud.menu_pressed.connect(_open_settings)
 	ui = CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
 
 	slots.focus_requested.connect(func(on: bool) -> void: cam.set_focus(on))
+	slots.look_requested.connect(func(target: Node3D) -> void:
+		if cam.looking:
+			cam.stop_looking()
+		else:
+			cam.look_at_node(target))
 	house.end_round_requested.connect(_end_round)
 	house.pay_requested.connect(_pay_early)
 	EventBus.plays_changed.connect(func(_v, _m): _check_dread())
@@ -61,6 +78,7 @@ func _ready() -> void:
 	var s := SaveManager.settings()
 	view.set_scanlines(bool(s.get("scanlines", false)))
 	view.set_jitter(float(s.get("jitter", 1.0)))
+	get_tree().root.go_back_requested.connect(_on_back)
 	AudioManager.start_ambience()
 	_show_title()
 
@@ -75,6 +93,7 @@ func _title_shot() -> Transform3D:
 func _show_title() -> void:
 	_reset_world()
 	hud.set_in_run(false)
+	Interactable.current_station = ""
 	cam.set_override(_title_shot(), true)
 	_title = TitleScreen.new()
 	ui.add_child(_title)
@@ -105,7 +124,7 @@ func _continue_run() -> void:
 
 func _enter_run() -> void:
 	hud.set_in_run(true)
-	hud.refresh_all()
+	_hinted.clear()
 	room.set_chalk(GameState.deadline, GameState.round_i, GameState.rounds_per_deadline())
 	cam.set_override(null)
 	cam.go_to_name("Slots")
@@ -134,10 +153,16 @@ func _on_station_changed(_i: int, station: String) -> void:
 	if _active_machine:
 		_active_machine.on_station_exit()
 	_active_machine = machines.get(station)
-	hud.set_machine(_active_machine, STATION_LABELS.get(station, station))
+	Interactable.current_station = station
 	if _active_machine:
 		_active_machine.on_station_enter()
 	AudioManager.play("blip", 0.7 + cam.index * 0.06, -12.0)
+	if GameState.run_active:
+		hud.flash_station(STATION_LABELS.get(station, station))
+		# First few runs: explain what can be tapped here, once per station per run.
+		if int(SaveManager.meta.get("runs", 0)) < 3 and not _hinted.has(station):
+			_hinted[station] = true
+			hud.show_hint(HINTS.get(station, ""), 7.0)
 
 
 func _step_station(dir: int) -> void:
@@ -147,6 +172,21 @@ func _step_station(dir: int) -> void:
 		cam.next()
 	else:
 		cam.prev()
+
+
+func _travel_to(station: String) -> void:
+	if _sequence or GameState.busy or not GameState.run_active:
+		return
+	cam.go_to_name(station)
+
+
+func _on_back() -> void:
+	if _modal_open():
+		_close_modal()
+	elif cam.looking:
+		cam.stop_looking()
+	elif GameState.run_active:
+		_open_settings()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -161,9 +201,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			var d: Vector2 = event.position - _press_pos
 			var swipe := 70.0 * get_viewport().get_visible_rect().size.y / 720.0
 			if absf(d.x) > swipe and absf(d.x) > absf(d.y) * 1.3:
-				_step_station(-1 if d.x > 0 else 1)
-			elif d.y > swipe and absf(d.y) > absf(d.x) * 1.3 and cam.station_name() == "Slots":
+				if cam.looking:
+					cam.stop_looking()
+				else:
+					_step_station(-1 if d.x > 0 else 1)
+			elif d.y > swipe and absf(d.y) > absf(d.x) * 1.3 and cam.station_name() == "Slots" and not cam.looking:
 				slots.do_action(&"pull")  # swipe down = pull the lever
+			elif d.length() < swipe * 0.5:
+				tap_at(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_LEFT, KEY_A:
@@ -173,6 +218,66 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE, KEY_ENTER:
 				if cam.station_name() == "Slots":
 					slots.do_action(&"pull")
+
+
+## Raycast a tap (in overlay/screen coordinates) into the 3D room.
+func tap_at(screen_pos: Vector2) -> void:
+	var hits := pick(screen_pos)
+	if cam.looking:
+		# Any tap while reading a board steps back (tapping the board toggles it).
+		cam.stop_looking()
+		return
+	# Controls of the station you're at win over anything else along the ray (a
+	# neighbour's box can poke into view); otherwise the nearest other machine or prop.
+	var here := cam.station_name()
+	for it: Interactable in hits:
+		if not it.travel and it.station == here:
+			_activate(it)
+			return
+	for it: Interactable in hits:
+		if it.station == here:
+			continue
+		if it.station == "":
+			_activate(it)
+			return
+		_travel_to(it.station)
+		return
+
+
+func pick(screen_pos: Vector2) -> Array:
+	var vp := view.viewport
+	var rect := get_viewport().get_visible_rect().size
+	var p := screen_pos / rect * Vector2(vp.size)
+	var from := cam.project_ray_origin(p)
+	var dir := cam.project_ray_normal(p)
+	var space := cam.get_world_3d().direct_space_state
+	var hits := []
+	var exclude: Array[RID] = []
+	for i in 8:
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 12.0, 1 << (Interactable.LAYER - 1), exclude)
+		q.collide_with_areas = true
+		q.collide_with_bodies = false
+		var r := space.intersect_ray(q)
+		if r.is_empty():
+			break
+		exclude.append(r["rid"])
+		var it := r["collider"] as Interactable
+		if it:
+			hits.append(it)
+	return hits
+
+
+func _activate(it: Interactable) -> void:
+	if not it.is_enabled():
+		var why := it.disabled_reason()
+		if why != "":
+			hud.show_tooltip(why)
+		AudioManager.play("thunk", 0.9, -8.0)
+		it.flash(0.25)
+		return
+	if it.tooltip != "" and it.id != &"pull":
+		hud.show_tooltip(it.tooltip)
+	it.press()
 
 
 func _check_dread() -> void:
@@ -197,9 +302,11 @@ func _end_round() -> void:
 	if res.get("paid", false):
 		_celebrate_paid()
 	if res.get("won", false):
+		await house.present_round(res)
 		_show_win()
 		return
-	_show_round_summary(res)
+	await house.present_round(res)
+	GameState.continue_after_round()
 
 
 func _pay_early() -> void:
@@ -207,57 +314,19 @@ func _pay_early() -> void:
 		return
 	var res := GameState.pay_early()
 	_celebrate_paid()
+	await house.present_round(res)
 	if res.get("won", false):
 		_show_win()
 		return
-	_show_round_summary(res)
+	GameState.continue_after_round()
 
 
 func _celebrate_paid() -> void:
 	room.do_surge(0.8)
 	view.flash(0.2, Color(0.5, 1.0, 0.6))
-	AudioManager.play("kaching", 0.9, 0.0)
 	for i in 4:
 		get_tree().create_timer(0.15 * i).timeout.connect(func(): AudioManager.play_chain_bell(i * 2, -6.0))
-	house.screen.flash_message("PAID", HouseScreen.GREEN, 2.5)
 	EventBus.house_says.emit(TheHouse.QUIPS["paid"].pick_random(), &"annoyed")
-
-
-func _show_round_summary(res: Dictionary) -> void:
-	var m := UIKit.modal(ui, 680, 0.45)
-	_modal = m["root"]
-	var box: VBoxContainer = m["box"]
-	var paid: bool = res.get("paid", false)
-	var head := "DEADLINE %d PAID" % int(res.get("paid_deadline", GameState.deadline - 1)) if paid \
-		else "ROUND %d OVER" % int(res.get("round", GameState.round_i - 1))
-	box.add_child(UIKit.label(head, 40, UIKit.GREEN if paid else UIKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
-	var lines := []
-	if res.has("interest"):
-		lines.append(["INTEREST", "+%s¢" % Fmt.coins(int(res["interest"]))])
-	if res.has("tickets"):
-		lines.append(["TICKETS", "+%d ¤" % int(res["tickets"])])
-	if paid:
-		lines.append(["DEBT PAID", "%s¢" % Fmt.coins(int(res.get("paid_amount", 0)))])
-		lines.append(["BONUS TICKETS", "+%d ¤" % int(res.get("bonus_tickets", 0))])
-		if int(res.get("skipped", 0)) > 0:
-			lines.append(["ROUNDS SKIPPED", str(int(res["skipped"]))])
-	lines.append(["BANKED", "%s¢" % Fmt.coins(GameState.banked)])
-	lines.append(["IN HAND", "%s¢" % Fmt.coins(GameState.coins)])
-	for l in lines:
-		var row := HBoxContainer.new()
-		var a := UIKit.label(l[0], 30, UIKit.AMBER_DIM)
-		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(a)
-		row.add_child(UIKit.label(l[1], 30))
-		box.add_child(row)
-	var next := "NEXT DEBT: %s¢ IN %d ROUNDS" % [Fmt.coins(GameState.target()), GameState.rounds_per_deadline()] if paid \
-		else "DEBT %s¢ DUE IN %d ROUNDS" % [Fmt.coins(GameState.target()), GameState.rounds_left()]
-	box.add_child(UIKit.label(next, 20, UIKit.GREEN, HORIZONTAL_ALIGNMENT_CENTER))
-	box.add_child(UIKit.label("THE SHOP AND THE TUBE'S DEALS ARRIVE IN STAGE 5.", 20, UIKit.AMBER_DIM, HORIZONTAL_ALIGNMENT_CENTER))
-	box.add_child(UIKit.button("NEXT ROUND", func() -> void:
-		_close_modal()
-		GameState.continue_after_round()
-		hud.refresh_all(), 40))
 
 
 func _show_win() -> void:
@@ -275,7 +344,6 @@ func _show_win() -> void:
 	row.add_child(UIKit.button("ENDLESS", func() -> void:
 		_close_modal()
 		GameState.choose_endless()
-		hud.refresh_all()
 		EventBus.house_says.emit("STAY. THE DEBT NEVER ENDS.", &"smug"), 40, 280))
 	box.add_child(row)
 

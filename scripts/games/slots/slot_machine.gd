@@ -1,8 +1,12 @@
 class_name SlotMachine
 extends GameMachine
-## DEAD MAN'S REELS: a 5x3 slot machine. Pull costs one play plus the bet. Symbols are
-## weighted; patterns pay symbol value x pattern multiplier x bet; three cursed Eyes
-## void the spin. Scoring runs through PlayContext and the EventBus so charms can hook in.
+## DEAD MAN'S REELS: a 5x3 slot machine played by touch, like the real thing.
+##   Lever (tap it, or swipe down)  pull: one play plus the bet
+##   Deck buttons                   bet down / bet up / max bet
+##   Side boards                    tap to read: symbols (pays, chance, rarity) and patterns
+##   Coin tray                      jingle your coins
+## A line pays symbol value x pattern multiplier x bet; three cursed Eyes void the spin.
+## Values, chances and multipliers include the run's modifiers (charms in Stage 5).
 
 const MODEL := preload("res://assets/models/slots.glb")
 const CONFIG := preload("res://data/slots/slot_config.tres")
@@ -10,14 +14,25 @@ const SYMBOLS_TEX := preload("res://assets/textures/symbols.png")
 
 var config: SlotConfig = CONFIG
 var screen: SlotScreen
+var symbols_board: SlotBoard
+var patterns_board: SlotBoard
 var spiller: CoinSpiller
 var lever: Node3D
 var beacon: Node3D
+var buttons: Dictionary = {}       # id -> Node3D
+var boards: Dictionary = {}        # "symbols"/"patterns" -> Node3D (the board object)
 var screen_light: OmniLight3D
 var beacon_light: OmniLight3D
 var marquee_mat: ShaderMaterial
 var beacon_mat: ShaderMaterial
 var screen_mat: ShaderMaterial
+var board_mats: Array[ShaderMaterial] = []
+
+## Live numbers after modifiers (boards and scoring read these).
+var eff_values: Array[float] = []
+var eff_chances: Array[float] = []
+var eff_weights: Array[float] = []
+var eff_mults: Dictionary = {}
 
 ## Debug: force the next grid ("jackpot", "void") for testing.
 var force_next := ""
@@ -42,24 +57,20 @@ func _ready() -> void:
 	beacon = model.find_child("Beacon", true, false)
 	marquee_mat = MaterialLib.get_material("marquee_slots")
 	beacon_mat = MaterialLib.get_material("beacon")
+	_refresh_effective()
 
-	var vp := SubViewport.new()
-	vp.size = Vector2i(SlotScreen.W, SlotScreen.H)
-	vp.disable_3d = true
-	vp.transparent_bg = false
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-	add_child(vp)
 	screen = SlotScreen.new()
-	vp.add_child(screen)
+	screen_mat = _make_screen(screens, "screen_slots", screen, Vector2i(SlotScreen.W, SlotScreen.H))
 	screen.setup(config, SYMBOLS_TEX)
-	screen.bet = GameState.slot_bet
 	screen.reel_ticked.connect(_on_tick)
 	screen.reel_stopped.connect(_on_reel_stopped)
-	if screens.has("screen_slots"):
-		var info: Dictionary = screens["screen_slots"]
-		screen_mat = MaterialLib.make_screen_material(vp.get_texture(), Vector2(SlotScreen.W, SlotScreen.H))
-		(info["mesh"] as MeshInstance3D).set_surface_override_material(info["surface"], screen_mat)
+	symbols_board = SlotBoard.new()
+	patterns_board = SlotBoard.new()
+	board_mats.append(_make_screen(screens, "screen_symbols", symbols_board, Vector2i(SlotBoard.W, SlotBoard.H)))
+	board_mats.append(_make_screen(screens, "screen_patterns", patterns_board, Vector2i(SlotBoard.W, SlotBoard.H)))
+	symbols_board.setup(SlotBoard.Kind.SYMBOLS, self, SYMBOLS_TEX)
+	patterns_board.setup(SlotBoard.Kind.PATTERNS, self, SYMBOLS_TEX)
+	_sync_screen()
 
 	spiller = CoinSpiller.new()
 	add_child(spiller)
@@ -80,46 +91,142 @@ func _ready() -> void:
 	beacon_light.position = Vector3(0, 2.15, 0.1)
 	add_child(beacon_light)
 
-	EventBus.coins_changed.connect(func(_v, _d): _refresh_bet())
+	_setup_interactables(model)
+	EventBus.coins_changed.connect(func(_v, _d) -> void:
+		_refresh_bet()
+		_sync_screen())
+	EventBus.plays_changed.connect(func(_v, _m) -> void: _sync_screen())
+	EventBus.slot_mods_changed.connect(_refresh_effective)
+	EventBus.on_deposit.connect(func(_n: int) -> void:
+		if GameState.coins <= 0:
+			spiller.clear_coins())
 
 
-func status_text() -> String:
+func _make_screen(screens: Dictionary, mat_name: String, canvas: Node2D, size: Vector2i) -> ShaderMaterial:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.disable_3d = true
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if canvas is SlotScreen else SubViewport.UPDATE_ONCE
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	add_child(vp)
+	vp.add_child(canvas)
+	if not screens.has(mat_name):
+		return null
+	var info: Dictionary = screens[mat_name]
+	var mat := MaterialLib.make_screen_material(vp.get_texture(), Vector2(size))
+	(info["mesh"] as MeshInstance3D).set_surface_override_material(info["surface"], mat)
+	return mat
+
+
+func _setup_interactables(model: Node3D) -> void:
+	var body := Interactable.wrap(model, &"goto", station, display_name, Callable(), 0.02, false, true)
+	body.travel = true
+	var free := func() -> bool: return not busy and GameState.run_active
+	if lever:
+		var it := Interactable.wrap(lever, &"pull", station, "PULL", func() -> bool: return can_play() and GameState.coins >= GameState.slot_bet)
+		it.reason_fn = _pull_reason
+		it.activated.connect(_on_tap)
+	for id in [&"BtnBetDown", &"BtnBetUp", &"BtnBetMax"]:
+		var n := model.find_child(String(id), true, false) as Node3D
+		if n == null:
+			continue
+		buttons[id] = n
+		var act: StringName = {&"BtnBetDown": &"bet_down", &"BtnBetUp": &"bet_up", &"BtnBetMax": &"bet_max"}[id]
+		var tip: String = {&"BtnBetDown": "BET DOWN", &"BtnBetUp": "BET UP", &"BtnBetMax": "MAX BET"}[id]
+		var it2 := Interactable.wrap(n, act, station, tip, free, 0.02)
+		it2.activated.connect(_on_tap)
+	for pair in [["SymbolsBoard", &"look_symbols", "SYMBOLS"], ["PatternsBoard", &"look_patterns", "PATTERNS"]]:
+		var b := model.find_child(pair[0], true, false) as Node3D
+		if b == null:
+			continue
+		boards[pair[1]] = b
+		var it3 := Interactable.wrap(b, pair[1], station, pair[2], Callable(), 0.01)
+		it3.glint = true
+		it3.activated.connect(_on_tap)
+	var tray := Node3D.new()
+	tray.name = "TrayHit"
+	model.add_child(tray)
+	var tray_mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.5, 0.12, 0.17)
+	tray_mesh.mesh = bm
+	tray_mesh.visible = false
+	tray.add_child(tray_mesh)
+	tray.position = Vector3(0, 0.68, 0.395)
+	var it4 := Interactable.wrap(tray, &"jingle", station, "", Callable(), 0.0, false)
+	it4.activated.connect(_on_tap)
+
+
+func _on_tap(it: Interactable) -> void:
+	do_action(it.id)
+
+
+func _pull_reason() -> String:
+	if busy:
+		return ""
 	if not GameState.run_active:
 		return ""
 	if GameState.plays_left <= 0:
-		return "OUT OF PLAYS. VISIT THE HOUSE."
-	return "1 PLAY A PULL. SWIPE DOWN TO PULL. 3 EYES VOID A SPIN."
+		return "NO PLAYS LEFT. SEE THE HOUSE."
+	if GameState.coins < GameState.slot_bet:
+		return "NOT ENOUGH COINS FOR THAT BET"
+	return ""
 
 
-func get_actions() -> Array:
-	var ok := can_play() and GameState.coins >= GameState.slot_bet
-	var opts := GameState.bet_options()
-	return [
-		{"id": &"bet_down", "label": "-", "enabled": not busy and GameState.slot_bet > opts[0], "style": "small"},
-		{"id": &"bet_label", "label": "BET %s¢" % Fmt.coins(GameState.slot_bet), "enabled": false, "style": "label"},
-		{"id": &"bet_up", "label": "+", "enabled": not busy and GameState.slot_bet < opts[opts.size() - 1], "style": "small"},
-		{"id": &"pull", "label": "PULL", "enabled": ok, "style": "main"},
-	]
+func status_text() -> String:
+	return "TAP THE LEVER OR SWIPE DOWN  •  TAP A BOARD TO READ IT"
 
 
 func do_action(id: StringName) -> void:
 	match id:
-		&"bet_down":
-			_step_bet(-1)
-		&"bet_up":
-			_step_bet(1)
 		&"pull":
 			start_play()
+		&"bet_down":
+			_step_bet(-1)
+			_press_button(&"BtnBetDown")
+		&"bet_up":
+			_step_bet(1)
+			_press_button(&"BtnBetUp")
+		&"bet_max":
+			if busy:
+				return
+			var opts := GameState.bet_options()
+			GameState.slot_bet = opts[opts.size() - 1]
+			_sync_screen()
+			_press_button(&"BtnBetMax")
+			AudioManager.play("button", 1.25, -5.0)
+			EventBus.tooltip.emit("MAX BET %s¢" % Fmt.coins(GameState.slot_bet))
+		&"look_symbols", &"look_patterns":
+			look_requested.emit(boards.get(id))
+			AudioManager.play("blip", 0.9, -8.0)
+		&"jingle":
+			for i in 4:
+				get_tree().create_timer(i * 0.07).timeout.connect(func(): AudioManager.play_coin(randf_range(0.9, 1.2), -8.0))
+			EventBus.tooltip.emit("%s¢ IN HAND" % Fmt.coins(GameState.coins))
+
+
+func _press_button(id: StringName) -> void:
+	var n: Node3D = buttons.get(id)
+	if n == null:
+		return
+	var base_y: float = n.get_meta("base_y", n.position.y)
+	n.set_meta("base_y", base_y)
+	var t := create_tween()
+	t.tween_property(n, "position:y", base_y - 0.008, 0.05)
+	t.tween_property(n, "position:y", base_y, 0.12)
 
 
 func _step_bet(dir: int) -> void:
+	if busy:
+		return
 	var opts := GameState.bet_options()
 	var i := opts.find(GameState.clamp_bet(GameState.slot_bet))
 	i = clampi(i + dir, 0, opts.size() - 1)
 	GameState.slot_bet = opts[i]
-	screen.bet = GameState.slot_bet
+	_sync_screen()
 	AudioManager.play("button", 1.0 + dir * 0.1, -6.0)
-	actions_changed.emit()
+	EventBus.tooltip.emit("BET %s¢" % Fmt.coins(GameState.slot_bet))
 
 
 func _refresh_bet() -> void:
@@ -128,9 +235,23 @@ func _refresh_bet() -> void:
 	var b := GameState.clamp_bet(GameState.slot_bet)
 	if b != GameState.slot_bet:
 		GameState.slot_bet = b
-	if screen:
-		screen.bet = GameState.slot_bet
-	actions_changed.emit()
+
+
+func _sync_screen() -> void:
+	if screen == null:
+		return
+	screen.bet = GameState.slot_bet
+	screen.hand = GameState.coins
+	screen.plays = GameState.plays_left
+	screen.plays_max = maxi(GameState.plays_max, 1)
+
+
+func _refresh_effective() -> void:
+	var mods: Dictionary = GameState.slot_mods
+	eff_values = SlotLogic.values(config, mods)
+	eff_weights = SlotLogic.weights(config, mods)
+	eff_chances = SlotLogic.chances(config, mods)
+	eff_mults = SlotLogic.multipliers(config, mods)
 
 
 # ------------------------------------------------------------------ the play
@@ -139,6 +260,9 @@ func start_play() -> bool:
 	var bet := GameState.slot_bet
 	if not can_play() or GameState.coins < bet:
 		AudioManager.play("thunk", 0.8, -6.0)
+		var why := _pull_reason()
+		if why != "":
+			EventBus.tooltip.emit(why)
 		return false
 	_set_busy(true)
 	GameState.spend_play()
@@ -153,7 +277,7 @@ func start_play() -> bool:
 
 func _roll() -> Array:
 	var rng := RNG.stream("slots")
-	var grid := SlotLogic.roll(config, rng)
+	var grid := SlotLogic.roll(config, rng, eff_weights.duplicate())
 	if force_next == "jackpot":
 		var seven := _symbol_index(&"seven")
 		for c in grid.size():
@@ -178,14 +302,14 @@ func _symbol_index(id: StringName) -> int:
 func _play(ctx: PlayContext) -> void:
 	await _pull_lever()
 	var grid := _roll()
-	screen.bet = ctx.bet
+	_sync_screen()
 	_landing_ctx = ctx
 	_landing_grid = grid
 	screen.spin(grid, RNG.stream("slots_visual"))
 	await screen.all_stopped
 	await get_tree().create_timer(0.25).timeout
 
-	var result := SlotLogic.evaluate(config, grid)
+	var result := SlotLogic.evaluate(config, grid, eff_values, eff_mults)
 	ctx.tags["grid"] = grid
 	ctx.tags["cursed"] = result["cursed"]
 	if result["voided"]:
@@ -214,6 +338,7 @@ func _present_void(ctx: PlayContext) -> void:
 	screen.message = "THE EYES ARE OPEN. VOID."
 	screen.message_color = Color(0.85, 0.35, 1.0)
 	screen.void_flash = 1.0
+	symbols_board.flash(_symbol_index(&"eye"), 2.0)
 	AudioManager.play("void", 1.0, 0.0)
 	_shake(0.5)
 	var view := _view()
@@ -232,22 +357,25 @@ func _present_lines(ctx: PlayContext, lines: Array) -> void:
 	var step := 0
 	for line in lines:
 		EventBus.on_line_scored.emit(ctx, line)
-		ctx.add_base(float(line["value"]) * ctx.bet)
+		var pay := float(line["value"]) * ctx.bet
+		ctx.add_base(pay)
 		var sym: SymbolData = config.symbols[line["symbol"]]
 		var p: PatternData = line["pattern"]
 		screen.highlight_cells = line["cells"]
 		screen.highlight_color = sym.color
-		screen.highlight_label = "+%s" % Fmt.coins(int(float(line["value"]) * ctx.bet))
+		screen.highlight_label = "+%s" % Fmt.coins(int(pay))
 		screen.dim_others = true
-		screen.message = "%s ×%s" % [p.display_name, _num(p.multiplier)]
+		screen.message = "%s  %s×%s×%s" % [p.display_name, _num(line["sym_value"]), _num(line["mult"]), Fmt.coins(ctx.bet)]
 		screen.message_color = sym.color
+		symbols_board.flash(line["symbol"])
+		patterns_board.flash(p.id)
 		AudioManager.play_chain_bell(step)
 		_win_glow = minf(1.0, _win_glow + 0.35)
 		_shake(0.08 + 0.04 * step)
 		if p.full_grid:
 			GameState.stats["jackpots"] += 1
 		step += 1
-		await get_tree().create_timer(maxf(0.32, 0.6 - step * 0.05)).timeout
+		await get_tree().create_timer(maxf(0.34, 0.65 - step * 0.05)).timeout
 	var payout := int(floor(ctx.base * ctx.mult))
 	var ratio := float(payout) / maxf(1.0, ctx.bet)
 	if ratio >= 8.0:
@@ -297,6 +425,7 @@ func _finish(ctx: PlayContext) -> void:
 	await get_tree().create_timer(0.45).timeout
 	focus_requested.emit(false)
 	_set_busy(false)
+	_sync_screen()
 	play_finished.emit(ctx)
 	if GameState.plays_left <= 0:
 		screen.message = "NO PLAYS LEFT"
@@ -305,8 +434,9 @@ func _finish(ctx: PlayContext) -> void:
 		screen.idle_attract = payout <= 0
 
 
-func _num(f: float) -> String:
-	return str(int(f)) if is_equal_approx(f, round(f)) else "%.1f" % f
+func _num(v: Variant) -> String:
+	var f := float(v)
+	return str(int(round(f))) if is_equal_approx(f, round(f)) else "%.1f" % f
 
 
 func _on_reel_stopped(col: int) -> void:
@@ -331,8 +461,7 @@ func _shake(amount: float) -> void:
 
 
 func _view() -> RetroView:
-	var n := get_viewport().get_parent()
-	return n as RetroView
+	return get_viewport().get_parent() as RetroView
 
 
 func _room() -> Room:
@@ -355,3 +484,6 @@ func _process(delta: float) -> void:
 	screen_light.light_energy = (0.45 + win * 0.6) * p
 	if screen_mat:
 		screen_mat.set_shader_parameter("power", p)
+	for m in board_mats:
+		if m:
+			m.set_shader_parameter("power", p)

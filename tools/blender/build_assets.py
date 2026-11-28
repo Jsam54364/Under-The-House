@@ -39,11 +39,11 @@ ROOM_H = 2.7
 
 # Stations around the stool: (name, bearing degrees clockwise from north, distance).
 STATIONS = [
-    ("Slots", 0.0, 1.30),
-    ("House", 46.0, 2.05),
-    ("Blackjack", 90.0, 1.38),
-    ("Roulette", 180.0, 1.45),
-    ("Poker", 270.0, 1.30),
+    ("Slots", 0.0, 1.35),
+    ("House", 64.0, 2.05),
+    ("Blackjack", 122.0, 1.45),
+    ("Roulette", 196.0, 1.5),
+    ("Poker", 276.0, 1.35),
 ]
 
 
@@ -275,9 +275,12 @@ def build_slots(root):
     # Button deck.
     b.box((0.80, 0.34, 0.06), (0, -0.17, 0.9), "paint_black", bevel=0.01)
     b.box((0.82, 0.02, 0.07), (0, -0.345, 0.9), "chrome")
-    for i, (x, m) in enumerate(((-0.26, "plastic_white"), (-0.14, "plastic_yellow"), (-0.02, "plastic_yellow"))):
-        b.cyl(0.03, 0.025, (x, -0.24, 0.94), m, segs=8)
-        b.cyl(0.036, 0.008, (x, -0.24, 0.932), "chrome", segs=8)
+    for x in (-0.26, -0.14, -0.02):
+        b.cyl(0.038, 0.01, (x, -0.24, 0.933), "chrome", segs=10)
+    # Arms that hold the two paytable boards.
+    for side in (-1, 1):
+        for z in (1.12, 1.52):
+            b.box((0.24, 0.03, 0.03), (side * 0.5, -0.02, z), "chrome", bevel=0.004)
     # Upper body + screen bezel.
     b.box((0.76, 0.46, 0.72), (0, 0.06, 1.29), "paint_red", bevel=0.012)
     sz0, sz1, sx = 1.03, 1.43, 0.3
@@ -325,6 +328,31 @@ def build_slots(root):
     bc.sphere(0.06, (0, 0, 0.05), "beacon", segs=10, rings=5, scale=(1, 1, 1.1))
     bc.build(root, loc=(0, 0.04, 1.98))
 
+    # Bet buttons (separate so they can be pressed): label on the cap.
+    for name, x, mat, label in (("BtnBetDown", -0.26, "plastic_white", "label_minus"),
+                                ("BtnBetUp", -0.14, "plastic_yellow", "label_plus"),
+                                ("BtnBetMax", -0.02, "plastic_red", "label_max")):
+        bt = MB(name)
+        bt.cyl(0.03, 0.022, (0, 0, 0), mat, segs=10)
+        bt.quad([(-0.029, -0.029, 0.0115), (0.029, -0.029, 0.0115), (0.029, 0.029, 0.0115), (-0.029, 0.029, 0.0115)], label)
+        bt.build(root, loc=(x, -0.24, 0.948))
+
+    # Paytable boards on angled wings: symbols (left) and patterns (right), like a
+    # casino's glowing info panels. Screens get live CRT textures in Godot.
+    for name, side, mat in (("SymbolsBoard", -1, "screen_symbols"), ("PatternsBoard", 1, "screen_patterns")):
+        bd = MB(name)
+        bw, bh = 0.44, 0.58
+        bd.box((bw + 0.07, 0.05, bh + 0.08), (0, 0.03, 0), "paint_black", bevel=0.01)
+        bd.box((bw + 0.09, 0.03, 0.03), (0, -0.0, bh / 2 + 0.045), "chrome", bevel=0.004)
+        bd.box((bw + 0.09, 0.03, 0.03), (0, -0.0, -bh / 2 - 0.045), "chrome", bevel=0.004)
+        bd.box((0.03, 0.03, bh + 0.12), (-bw / 2 - 0.045, -0.0, 0), "chrome", bevel=0.004)
+        bd.box((0.03, 0.03, bh + 0.12), (bw / 2 + 0.045, -0.0, 0), "chrome", bevel=0.004)
+        for x in (-bw / 2 - 0.045, bw / 2 + 0.045):
+            for z in (-bh / 2 - 0.045, bh / 2 + 0.045):
+                bd.sphere(0.022, (x, -0.01, z), "bulb", segs=6, rings=3)
+        bd.quad([(-bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, bh / 2), (-bw / 2, -0.006, bh / 2)], mat)
+        bd.build(root, loc=(side * 0.81, -0.16, 1.32), rot=(0, 0, -side * 0.6))
+
     empty("CoinSpawn", (0, -0.33, 0.76), parent=root)
     # Collision for coins: tray floor, lips and the cabinet front.
     colbox("TrayFloor", (0.52, 0.17, 0.04), (0, -0.395, 0.61), root)
@@ -348,13 +376,14 @@ def build_house(root):
     deck = [(-0.5, -0.26), (0.5, -0.26), (0.5, -0.02), (-0.5, -0.02)]
     b.poly_prism([(x, y) for x, y in deck], 1.18, 1.22, "brass")
     b.box((1.0, 0.26, 0.06), (0, -0.16, 1.24), "paint_black", rot=(-0.35, 0, 0))
-    for row in range(3):
+    for row in range(1, 3):
         for col in range(9):
             x = -0.4 + col * 0.1
             y = -0.25 + row * 0.075
             z = 1.255 + row * 0.027
             b.cyl(0.026, 0.025, (x, y, z), "ivory", rot=(-0.35, 0, 0), segs=8)
             b.cyl(0.006, 0.04, (x, y + 0.008, z - 0.02), "chrome", rot=(-0.35, 0, 0), segs=4)
+    b.box((1.0, 0.09, 0.05), (0, -0.25, 1.235), "chrome", rot=(-0.35, 0, 0), bevel=0.006)
     # Recessed neck behind the jaw drawer, then the head.
     b.box((0.96, 0.44, 0.28), (0, 0.16, 1.33), "brass", bevel=0.01)
     b.box((1.0, 0.62, 0.62), (0, 0.1, 1.76), "brass", bevel=0.02)
@@ -371,10 +400,7 @@ def build_house(root):
     # Nose: a coin slot.
     b.box((0.09, 0.04, 0.15), (0, -0.215, 1.72), "chrome", bevel=0.008)
     b.box((0.012, 0.02, 0.1), (0, -0.237, 1.72), "black")
-    # Crank on the right.
-    b.cyl(0.06, 0.06, (0.53, 0.1, 1.2), "chrome", rot=(0, math.pi / 2, 0), segs=10)
-    b.box((0.03, 0.04, 0.3), (0.57, 0.1, 1.08), "chrome", bevel=0.006)
-    b.cyl(0.03, 0.12, (0.62, 0.1, 0.94), "wood_dark", rot=(0, math.pi / 2, 0), segs=8)
+
     # Forehead CRT housing (big enough to read at 240p).
     b.box((0.9, 0.46, 0.5), (0, 0.12, 2.31), "brass", bevel=0.015)
     b.box((0.78, 0.04, 0.45), (0, -0.115, 2.31), "plastic_black", bevel=0.01)
@@ -406,6 +432,25 @@ def build_house(root):
         jaw.box((0.055, 0.035, 0.06), (x, -0.3, 0.045), "ivory", bevel=0.006)
     jaw.box((0.12, 0.02, 0.03), (0, -0.355, -0.02), "chrome")
     jaw.build(root, loc=(0, -0.0, 1.45))
+
+    # Three big register keys standing up on the front of the deck, tilted to face you.
+    ledge = MB("KeyLedge")
+    ledge.box((0.96, 0.12, 0.06), (0, -0.33, 1.2), "brass", bevel=0.01)
+    ledge.box((0.1, 0.24, 0.24), (0.54, -0.12, 1.12), "brass", bevel=0.015)
+    ledge.build(root)
+    for name, x, label in (("KeyAll", -0.3, "key_all"), ("KeyHalf", 0.0, "key_half"), ("KeyPay", 0.3, "key_pay")):
+        k = MB(name)
+        k.box((0.27, 0.05, 0.14), (0, 0, 0), "ivory", bevel=0.012)
+        k.box((0.05, 0.08, 0.05), (0, 0.05, -0.07), "chrome")
+        k.quad([(-0.125, -0.0255, -0.062), (0.125, -0.0255, -0.062), (0.125, -0.0255, 0.062), (-0.125, -0.0255, 0.062)], label)
+        k.build(root, loc=(x, -0.37, 1.31), rot=(0.3, 0, 0))
+
+    # Big crank on the right flank, brought forward so you can see it from the stool.
+    cr = MB("Crank")
+    cr.cyl(0.07, 0.06, (0.0, 0, 0), "chrome", rot=(0, math.pi / 2, 0), segs=10)
+    cr.box((0.035, 0.05, 0.38), (0.05, 0, -0.17), "chrome", bevel=0.008)
+    cr.cyl(0.035, 0.16, (0.12, 0, -0.35), "plastic_red", rot=(0, math.pi / 2, 0), segs=8)
+    cr.build(root, loc=(0.62, -0.12, 1.12))
 
     s = MB("Screen")
     s.quad([(-0.35, -0.138, 2.115), (0.35, -0.138, 2.115), (0.35, -0.138, 2.505), (-0.35, -0.138, 2.505)], "screen_house",
@@ -696,7 +741,7 @@ def build_room(root):
 
     # Warm bulb on a cord, with an enamel shade.
     bl = MB("BulbShade")
-    bx, by, bz = 0.9, -0.2, 2.02
+    bx, by, bz = 1.0, -0.62, 2.02
     bl.tube([(bx, by, H), (bx + 0.02, by, bz + 0.12)], 0.006, "black", segs=3)
     bl.cyl(0.2, 0.12, (bx, by, bz + 0.05), "metal_rust", r2=0.04, segs=10, caps=False)
     bl.cyl(0.03, 0.05, (bx, by, bz + 0.1), "chrome", segs=6)
@@ -727,8 +772,276 @@ def build_room(root):
     junk.tube([(2.15, 2.2, 0.2), (1.7, 2.0, 0.05)], 0.03, "chrome", segs=5)
     junk.build(root)
 
-    empty("Chalk", (-1.0, R - 0.012, 1.62), rot=(math.pi / 2, 0, 0), parent=root)
+    empty("Chalk", (-1.55, R - 0.012, 1.5), rot=(math.pi / 2, 0, 0), parent=root)
+    build_details(root)
     empty("Drip", (2.25, -1.25, H - 0.01), parent=root)
+
+
+# --------------------------------------------------------------------------- set dressing
+
+def wall_quad(mb, wall, u0, z0, w, h, mat, off=0.006, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
+    """A decal/panel quad on a wall, facing into the room, upright and readable.
+    u0 is the left edge as seen from inside the room."""
+    R = ROOM_HALF
+    if wall == "N":
+        a, b = (u0, R - off), (u0 + w, R - off)
+    elif wall == "S":
+        a, b = (u0, -R + off), (u0 - w, -R + off)
+    elif wall == "E":
+        a, b = (R - off, u0), (R - off, u0 - w)
+    else:
+        a, b = (-R + off, u0), (-R + off, u0 + w)
+    mb.quad([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z0 + h), (a[0], a[1], z0 + h)], mat, uvs=uvs)
+
+
+def floor_quad(mb, cx, cy, w, d, ang, mat, z=0.003, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
+    c, s_ = math.cos(ang), math.sin(ang)
+    pts = []
+    for lx, ly in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)):
+        pts.append((cx + lx * c - ly * s_, cy + lx * s_ + ly * c, z))
+    mb.quad(pts, mat, uvs=uvs)
+
+
+def corner_web(mb, cx, cy, size, z_top):
+    """Cobweb strung diagonally across a top corner, facing the room centre."""
+    sx = -1 if cx > 0 else 1
+    sy = -1 if cy > 0 else 1
+    a = Vector((cx + sx * size, cy, 0))
+    b = Vector((cx, cy + sy * size, 0))
+    n = (b - a).cross(Vector((0, 0, 1)))
+    if n.dot(Vector((-cx, -cy, 0))) < 0:
+        a, b = b, a
+    h = size * 0.85
+    mb.quad([(a.x, a.y, z_top - h), (b.x, b.y, z_top - h), (b.x, b.y, z_top), (a.x, a.y, z_top)], "cobweb")
+
+
+NEON = {  # strokes in letter space (0..0.7 wide, 0..1 tall)
+    "L": [[(0, 1), (0, 0), (0.7, 0)]],
+    "U": [[(0, 1), (0, 0.25), (0.15, 0), (0.55, 0), (0.7, 0.25), (0.7, 1)]],
+    "C": [[(0.7, 0.85), (0.55, 1), (0.15, 1), (0, 0.85), (0, 0.15), (0.15, 0), (0.55, 0), (0.7, 0.15)]],
+    "K": [[(0, 1), (0, 0)], [(0.7, 1), (0.05, 0.45), (0.7, 0)]],
+    "Y": [[(0, 1), (0.35, 0.5), (0.7, 1)], [(0.35, 0.5), (0.35, 0)]],
+}
+
+
+def build_details(root):
+    import random
+    rnd = random.Random(1979)
+    R, H = ROOM_HALF, ROOM_H
+
+    # Wall clock, stopped at 3:33 (hands are separate so the second hand can twitch).
+    cx, cz = -1.25, 2.05
+    ck = MB("Clock")
+    ck.cyl(0.185, 0.05, (cx, R - 0.025, cz), "wood_dark", rot=(math.pi / 2, 0, 0), segs=14)
+    ck.quad([(cx - 0.16, R - 0.052, cz - 0.16), (cx + 0.16, R - 0.052, cz - 0.16), (cx + 0.16, R - 0.052, cz + 0.16),
+             (cx - 0.16, R - 0.052, cz + 0.16)], "clock_face")
+    ck.build(root)
+    for name, size, z, mat in (("ClockHour", (0.014, 0.004, 0.085), 0.035, "black"),
+                               ("ClockMinute", (0.009, 0.004, 0.125), 0.055, "black"),
+                               ("ClockSecond", (0.004, 0.003, 0.135), 0.05, "plastic_red")):
+        hnd = MB(name)
+        hnd.box(size, (0, 0, z), mat)
+        hnd.cyl(0.012, 0.006, (0, 0, 0), "brass", rot=(math.pi / 2, 0, 0), segs=6)
+        hnd.build(root, loc=(cx, R - 0.058, cz))
+    rim = MB("ClockRim")
+    rim.tube(ring(0, 0, 0, 0.178, 14), 0.012, "brass", segs=4, closed=True)
+    rim.build(root, loc=(cx, R - 0.05, cz), rot=(math.pi / 2, 0, 0))
+
+    d = MB("Clutter")
+    # Ashtray stand by the stool.
+    ax, ay = -0.5, 0.55
+    d.cyl(0.13, 0.02, (ax, ay, 0.01), "chrome", segs=10)
+    d.cyl(0.015, 0.6, (ax, ay, 0.31), "chrome", segs=6)
+    d.cyl(0.11, 0.04, (ax, ay, 0.63), "chrome", r2=0.12, segs=10)
+    d.cyl(0.09, 0.004, (ax, ay, 0.652), "black", segs=10)
+    for k in range(5):
+        a = k * 1.3 + 0.4
+        px, py = ax + math.cos(a) * 0.07, ay + math.sin(a) * 0.07
+        d.cyl(0.006, 0.035, (px, py, 0.66), "plastic_white", rot=(0, math.pi / 2, a), segs=5)
+        d.cyl(0.0062, 0.01, (px + math.cos(a) * 0.017, py + math.sin(a) * 0.017, 0.66), "plastic_yellow",
+              rot=(0, math.pi / 2, a), segs=5)
+    # Butts on the floor too.
+    for k in range(6):
+        px, py = rnd.uniform(-0.6, 0.6), rnd.uniform(-0.4, 0.6)
+        d.cyl(0.006, 0.035, (px, py, 0.006), "plastic_white", rot=(0, math.pi / 2, rnd.uniform(0, 6.28)), segs=5)
+
+    # Side table with a drink, a bottle and a short chip stack.
+    tx, ty = -1.05, -0.62
+    d.cyl(0.25, 0.03, (tx, ty, 0.62), "wood_dark", segs=12)
+    d.cyl(0.03, 0.6, (tx, ty, 0.31), "chrome", segs=6)
+    d.cyl(0.18, 0.02, (tx, ty, 0.01), "chrome", segs=10)
+    d.cyl(0.035, 0.08, (tx + 0.08, ty - 0.05, 0.675), "glass_brown", r2=0.04, segs=8)
+    d.cyl(0.04, 0.2, (tx - 0.08, ty + 0.06, 0.735), "glass_green", segs=8)
+    d.cyl(0.014, 0.08, (tx - 0.08, ty + 0.06, 0.875), "glass_green", segs=6)
+    d.cyl(0.016, 0.015, (tx - 0.08, ty + 0.06, 0.92), "chrome", segs=6)
+    for k, c in enumerate(("plastic_red", "plastic_black", "plastic_red", "plastic_white")):
+        d.cyl(0.022, 0.008, (tx + 0.02, ty + 0.12, 0.64 + k * 0.008), c, segs=8)
+
+    # Playing cards scattered under the blackjack table and poker chips by the wheel.
+    for k in range(10):
+        px, py = 1.23 + rnd.uniform(-0.6, 0.5), -0.77 + rnd.uniform(-0.6, 0.6)
+        u = rnd.choice([0, 0, 1, 2, 3]) * 0.25
+        floor_quad(d, px, py, 0.064, 0.096, rnd.uniform(0, 6.28), "cards", z=0.002 + k * 0.0004,
+                   uvs=((u, 0), (u + 0.25, 0), (u + 0.25, 1), (u, 1)))
+    for k in range(9):
+        px, py = -0.4 + rnd.uniform(-0.6, 0.6), -0.9 + rnd.uniform(-0.25, 0.3)
+        d.cyl(0.02, 0.006, (px, py, 0.003), rnd.choice(["plastic_red", "plastic_black", "plastic_white", "plastic_green"]), segs=8)
+
+    # Bottles by the crates, one knocked over.
+    for (px, py, mat, lying) in ((-1.95, -2.45, "glass_green", False), (-1.8, -2.25, "glass_brown", False),
+                                  (-1.55, -2.0, "glass_green", True), (-2.5, -1.2, "glass_brown", False)):
+        if lying:
+            d.cyl(0.04, 0.2, (px, py, 0.04), mat, rot=(0, math.pi / 2, 0.6), segs=8)
+            d.cyl(0.014, 0.08, (px + math.cos(0.6) * 0.14, py + math.sin(0.6) * 0.14, 0.04), mat, rot=(0, math.pi / 2, 0.6), segs=6)
+        else:
+            d.cyl(0.04, 0.2, (px, py, 0.1), mat, segs=8)
+            d.cyl(0.014, 0.08, (px, py, 0.24), mat, segs=6)
+
+    # Hanging cables sagging from the ceiling.
+    for (a, b, sag) in (((-0.3, -0.5, H), (0.7, -1.3, H), 0.45), ((-1.5, 1.6, H), (-0.4, 2.2, H), 0.3)):
+        pts = []
+        for i in range(9):
+            t = i / 8.0
+            pts.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, H - sag * 4 * t * (1 - t)))
+        d.tube(pts, 0.008, "black", segs=4)
+
+    # Mop leaning in the corner by the bucket.
+    d.tube([(2.5, -1.72, 0.04), (2.68, -1.95, 1.35)], 0.014, "wood_light", segs=5)
+    d.box((0.26, 0.08, 0.07), (2.5, -1.72, 0.04), "cloth", rot=(0, 0, 0.9))
+    for k in range(7):
+        d.box((0.015, 0.015, 0.12), (2.5 + (k - 3) * 0.03 * math.cos(0.9), -1.72 + (k - 3) * 0.03 * math.sin(0.9), 0.05),
+              "cloth", rot=(rnd.uniform(-0.6, 0.6), rnd.uniform(-0.6, 0.6), 0))
+
+    # Metal shelf in the north-west corner with cans, a toolbox and boxes.
+    sx0, sx1 = -2.62, -1.92
+    sy = R - 0.17
+    for x in (sx0, sx1):
+        for y in (R - 0.31, R - 0.03):
+            d.box((0.03, 0.03, 1.8), (x, y, 0.9), "metal_rust")
+    for z in (0.3, 0.8, 1.3, 1.78):
+        d.box((sx1 - sx0 + 0.04, 0.3, 0.02), ((sx0 + sx1) / 2, sy, z), "metal_rust")
+    for k in range(3):
+        d.cyl(0.065, 0.15, (sx0 + 0.13 + k * 0.17, sy, 0.385), "paint_can", segs=10)
+    d.box((0.32, 0.16, 0.12), (sx0 + 0.25, sy, 0.87), "paint_red", bevel=0.008)
+    d.tube([(sx0 + 0.13, sy, 0.93), (sx0 + 0.15, sy, 0.98), (sx0 + 0.35, sy, 0.98), (sx0 + 0.37, sy, 0.93)], 0.008, "black", segs=4)
+    d.box((0.22, 0.22, 0.2), (sx1 - 0.15, sy, 0.91), "cardboard", rot=(0, 0, 0.1))
+    d.box((0.26, 0.24, 0.24), (sx0 + 0.2, sy, 1.43), "cardboard", rot=(0, 0, -0.15))
+    d.cyl(0.05, 0.14, (sx1 - 0.12, sy, 1.38), "glass_green", segs=8)
+    d.box((0.3, 0.2, 0.06), (sx0 + 0.35, sy, 1.82), "crate")
+    # (an old, cracked reel drum)
+    d.cyl(0.09, 0.07, (sx1 - 0.15, sy, 1.88), "paint_red", rot=(0, math.pi / 2, 0), segs=10)
+
+    # Coat and hat on a hook by the door.
+    d.box((0.03, 0.03, 0.06), (R - 0.02, -2.1, 1.78), "chrome")
+    d.box((0.09, 0.4, 0.72), (R - 0.07, -2.1, 1.36), "cloth", rot=(0.0, -0.05, 0.03), bevel=0.02)
+    d.box((0.1, 0.24, 0.1), (R - 0.07, -2.1, 1.73), "cloth", bevel=0.02)
+    d.cyl(0.13, 0.015, (R - 0.12, -2.1, 1.83), "cloth", rot=(0, -0.2, 0), segs=10)
+    d.cyl(0.075, 0.09, (R - 0.12, -2.1, 1.88), "cloth", rot=(0, -0.2, 0), segs=10)
+
+    # Two rusty chains hanging from ceiling hooks.
+    for (hx, hy, links) in ((-0.15, -1.05, 11), (0.05, -1.25, 7)):
+        z = H
+        for k in range(links):
+            z -= 0.055
+            if k % 2 == 0:
+                pts = [(hx + math.cos(t * 2 * math.pi / 8) * 0.018, hy, z + math.sin(t * 2 * math.pi / 8) * 0.032) for t in range(8)]
+            else:
+                pts = [(hx, hy + math.cos(t * 2 * math.pi / 8) * 0.018, z + math.sin(t * 2 * math.pi / 8) * 0.032) for t in range(8)]
+            d.tube(pts, 0.005, "pipe", segs=3, closed=True)
+
+    # Vent with slats (the fan behind them spins in Godot).
+    vx, vz = -0.95, 2.3
+    d.quad([(vx + 0.2, -R + 0.004, vz - 0.15), (vx - 0.2, -R + 0.004, vz - 0.15), (vx - 0.2, -R + 0.004, vz + 0.15),
+            (vx + 0.2, -R + 0.004, vz + 0.15)], "black")
+    for (bx, bz, w, h) in ((vx, vz + 0.16, 0.44, 0.03), (vx, vz - 0.16, 0.44, 0.03), (vx - 0.21, vz, 0.03, 0.34), (vx + 0.21, vz, 0.03, 0.34)):
+        d.box((w, 0.1, h), (bx, -R + 0.05, bz), "metal_rust")
+    for k in range(5):
+        d.box((0.4, 0.008, 0.035), (vx, -R + 0.095, vz - 0.12 + k * 0.06), "metal_rust", rot=(0.6, 0, 0))
+
+    # Payphone on the west wall.
+    py0 = -1.6
+    ph = MB("Payphone")
+    ph.box((0.04, 0.28, 0.5), (-R + 0.02, py0, 1.45), "metal_rust", bevel=0.006)
+    ph.box((0.12, 0.22, 0.38), (-R + 0.1, py0, 1.47), "chrome", bevel=0.012)
+    ph.box((0.02, 0.14, 0.14), (-R + 0.165, py0, 1.42), "plastic_black")
+    for r_ in range(3):
+        for c_ in range(3):
+            ph.box((0.01, 0.03, 0.025), (-R + 0.178, py0 - 0.04 + c_ * 0.04, 1.38 + r_ * 0.04), "plastic_white")
+    ph.box((0.02, 0.05, 0.012), (-R + 0.165, py0 + 0.03, 1.61), "black")  # coin slot
+    ph.box((0.05, 0.05, 0.22), (-R + 0.12, py0 + 0.14, 1.52), "plastic_black", bevel=0.01)  # handset
+    ph.box((0.06, 0.07, 0.05), (-R + 0.13, py0 + 0.14, 1.64), "plastic_black", bevel=0.01)
+    ph.box((0.06, 0.07, 0.05), (-R + 0.13, py0 + 0.14, 1.40), "plastic_black", bevel=0.01)
+    ph.tube([(-R + 0.12, py0 + 0.14, 1.38), (-R + 0.12, py0 + 0.13, 1.2), (-R + 0.12, py0 + 0.05, 1.1),
+            (-R + 0.12, py0 - 0.02, 1.22), (-R + 0.12, py0 - 0.03, 1.28)], 0.008, "chrome", segs=4)
+    ph.build(root)
+
+    # Mousetrap with cheese near the poker cabinet.
+    d.box((0.1, 0.05, 0.012), (-1.95, -0.25, 0.006), "wood_light")
+    d.tube([(-1.99, -0.27, 0.014), (-1.91, -0.27, 0.014), (-1.91, -0.23, 0.014), (-1.99, -0.23, 0.014)], 0.002, "chrome",
+           segs=3, closed=True)
+    d.box((0.025, 0.02, 0.015), (-1.93, -0.25, 0.019), "plastic_yellow")
+
+    # Light switch by the door, coins dropped by The House.
+    d.box((0.07, 0.02, 0.11), (0.85, -R + 0.01, 1.2), "plastic_white", bevel=0.004)
+    d.box((0.015, 0.02, 0.03), (0.85, -R + 0.025, 1.205), "plastic_white", rot=(0.4, 0, 0))
+    hx, hy = 1.8, 0.9
+    for k in range(6):
+        px, py = hx + rnd.uniform(-0.6, -0.3), hy + rnd.uniform(-0.55, -0.2)
+        octo = [(px + math.cos(i * math.pi / 4 + 0.3) * 0.02, py + math.sin(i * math.pi / 4 + 0.3) * 0.02) for i in range(8)]
+        d.poly_prism(octo, 0.0, 0.005, "brass", cap_mat="coin", top_uv=(px - 0.02, py - 0.02, px + 0.02, py + 0.02))
+
+    # Decals: cobwebs, stains, puddle, newspapers, posters, tally scratches.
+    for (cx_, cy_) in ((R, R), (-R, R), (R, -R), (-R, -R)):
+        corner_web(d, cx_ - 0.005 * (1 if cx_ > 0 else -1), cy_ - 0.005 * (1 if cy_ > 0 else -1), 0.45, H - 0.005)
+    wall_quad(d, "N", 0.25, 1.75, 0.7, 0.75, "stain_wall")
+    wall_quad(d, "W", 1.6, 1.3, 0.6, 0.7, "stain_wall")
+    wall_quad(d, "E", 0.95, 1.1, 0.5, 1.2, "stain_rust")
+    wall_quad(d, "S", -0.2, 1.6, 0.6, 0.7, "stain_wall")
+    wall_quad(d, "N", 1.3, 0.8, 0.5, 0.55, "stain_rust")
+    floor_quad(d, 2.05, -1.45, 0.8, 0.55, 0.3, "puddle")
+    floor_quad(d, 0.75, 0.45, 0.5, 0.35, 1.2, "puddle")
+    floor_quad(d, -1.7, -1.55, 0.3, 0.38, 0.45, "newspaper", z=0.004)
+    floor_quad(d, 1.15, -2.3, 0.3, 0.38, -0.25, "newspaper", z=0.004)
+    wall_quad(d, "S", 0.75, 1.32, 0.33, 0.5, "poster_missing")
+    wall_quad(d, "N", -1.58, 1.0, 0.32, 0.16, "scratch_tally")
+    d.build(root)
+
+    # Neon "LUCKY" sign on the east wall: each letter its own object so one can die.
+    word = "LUCKY"
+    hgt, step = 0.22, 0.2
+    y_start = -0.25 + (len(word) * step) / 2
+    z0 = 1.74
+    board = MB("NeonBoard")
+    board.box((0.03, len(word) * step + 0.12, hgt + 0.16), (R - 0.02, -0.25, z0 + hgt / 2), "black")
+    for k in range(6):
+        board.box((0.05, 0.015, 0.015), (R - 0.045, y_start - 0.05 - k * 0.2, z0 + 0.01), "chrome")
+    board.build(root)
+    for i, ch in enumerate(word):
+        nl = MB("Neon%d" % i)
+        for stroke in NEON[ch]:
+            pts = [(R - 0.07, y_start - 0.03 - (i * step + u * hgt), z0 + v * hgt) for (u, v) in stroke]
+            nl.tube(pts, 0.009, "neon", segs=4)
+        nl.build(root)
+    empty("Light_Neon", (R - 0.4, -0.25, z0 + 0.1), parent=root)
+
+    # Vent fan (spins), TV on the crates (static), both their own objects.
+    fan = MB("VentFan")
+    fan.cyl(0.03, 0.02, (0, 0, 0), "chrome", rot=(math.pi / 2, 0, 0), segs=8)
+    for k in range(4):
+        a = k * math.pi / 2
+        fan.box((0.06, 0.006, 0.12), (math.cos(a) * 0.07, 0, math.sin(a) * 0.07), "metal_rust", rot=(0.3, a, 0))
+    fan.build(root, loc=(vx, -R + 0.03, vz))
+
+    tv = MB("TV")
+    tv.box((0.4, 0.32, 0.3), (0, 0.02, 0), "plastic_black", bevel=0.02)
+    tv.box((0.32, 0.03, 0.24), (0, -0.14, 0.0), "plastic_black", bevel=0.01)
+    tv.quad([(-0.13, -0.158, -0.1), (0.13, -0.158, -0.1), (0.13, -0.158, 0.1), (-0.13, -0.158, 0.1)], "tv_static",
+            subdiv=(3, 2), bulge=0.01, normal_push=(0, -1, 0))
+    tv.tube([(0.0, 0.05, 0.15), (-0.12, 0.08, 0.42)], 0.004, "chrome", segs=3)
+    tv.tube([(0.0, 0.05, 0.15), (0.15, 0.05, 0.4)], 0.004, "chrome", segs=3)
+    tv.cyl(0.015, 0.03, (0.16, -0.155, -0.08), "chrome", rot=(math.pi / 2, 0, 0), segs=6)
+    tv.build(root, loc=(-2.17, -2.17, 1.25), rot=(0, 0, 2.36))
+
 
 
 # --------------------------------------------------------------------------- pipeline
@@ -763,7 +1076,7 @@ def bake_ao():
     bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.bake(type="AO")
     # Emissive / screen surfaces stay fully lit.
-    glow = ("screen_", "marquee_", "fluoro", "bulb", "eye_glow", "beacon", "sign_exit")
+    glow = ("screen_", "marquee_", "fluoro", "bulb", "eye_glow", "beacon", "sign_exit", "neon", "tv_static")
     for o in meshes:
         me = o.data
         col = me.color_attributes["Col"]

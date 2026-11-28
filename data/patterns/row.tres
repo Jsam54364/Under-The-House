@@ -4,9 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-id = &"column"
-display_name = "COLUMN"
-shape = Array[Vector2i]([Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2)])
-multiplier = 1.5
+id = &"row"
+display_name = "FULL ROW"
+shape = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)])
+multiplier = 3.0
 full_grid = false
 exclusive = true

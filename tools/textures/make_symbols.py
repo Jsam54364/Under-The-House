@@ -217,8 +217,20 @@ def eye():
     return compose([(almond, out)])
 
 
+def key():
+    x, y = grid()
+    bow = down(ellipse(x, y, 6.0, 6.0, 4.6, 4.6)) & ~down(ellipse(x, y, 6.0, 6.0, 2.0, 2.0))
+    shaft = down(capsule(x, y, 9.0, 9.0, 16.5, 16.5, 1.25))
+    teeth = down(capsule(x, y, 14.2, 16.8, 12.4, 18.6, 1.0) | capsule(x, y, 16.6, 14.4, 18.4, 12.6, 1.0))
+    gem = down(ellipse(x, y, 6.0, 6.0, 1.3, 1.3))
+    m = bow | shaft | teeth
+    out = shade(m, GOLD, light=0.55, spec=[(4, 3), (3, 4)])
+    out[gem] = RED[2]
+    return compose([(m | gem, np.where(gem[..., None], np.array(RED[2], float), out))])
+
+
 SYMBOLS = [("lemon", lemon), ("cherry", cherry), ("bell", bell), ("horseshoe", horseshoe),
-           ("diamond", diamond), ("seven", seven), ("eye", eye)]
+           ("diamond", diamond), ("seven", seven), ("eye", eye), ("key", key)]
 
 
 def main():

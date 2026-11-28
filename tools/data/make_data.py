@@ -4,23 +4,27 @@ import os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 SYMBOLS = [  # id, name, value, weight, atlas, color, cursed, description
-    ("lemon", "Lemon", 1, 22, 0, "Color(1, 0.86, 0.2, 1)", False, "Sour and everywhere."),
-    ("cherry", "Cherry", 2, 22, 1, "Color(0.95, 0.2, 0.2, 1)", False, "Two on a stem. Always two."),
-    ("bell", "Bell", 2, 16, 2, "Color(1, 0.75, 0.25, 1)", False, "It rang for someone else."),
-    ("horseshoe", "Horseshoe", 3, 13, 3, "Color(0.7, 0.72, 0.78, 1)", False, "Nailed upside down. Luck drains out."),
-    ("diamond", "Diamond", 5, 10, 4, "Color(0.45, 0.9, 1, 1)", False, "Glass, probably."),
-    ("seven", "Seven", 8, 6, 5, "Color(1, 0.3, 0.25, 1)", False, "The House's favourite number."),
-    ("eye", "The Eye", 0, 6, 6, "Color(0.75, 0.3, 0.95, 1)", True, "Cursed. Three of them and the spin is void."),
+    ("lemon", "Lemon", 1, 20, 0, "Color(1, 0.86, 0.2, 1)", False, "Sour and everywhere."),
+    ("cherry", "Cherry", 2, 20, 1, "Color(0.95, 0.2, 0.2, 1)", False, "Two on a stem. Always two."),
+    ("bell", "Bell", 2, 15, 2, "Color(1, 0.75, 0.25, 1)", False, "It rang for someone else."),
+    ("horseshoe", "Horseshoe", 3, 15, 3, "Color(0.7, 0.72, 0.78, 1)", False, "Nailed upside down. Luck drains out."),
+    ("diamond", "Diamond", 4, 11, 4, "Color(0.45, 0.9, 1, 1)", False, "Glass, probably."),
+    ("key", "Key", 5, 11, 7, "Color(1, 0.8, 0.3, 1)", False, "Opens something. Not the door."),
+    ("seven", "Seven", 7, 7, 5, "Color(1, 0.3, 0.25, 1)", False, "The House's favourite number."),
+    ("eye", "The Eye", 0, 5, 6, "Color(0.75, 0.3, 0.95, 1)", True, "Cursed. Three of them and the spin is void."),
 ]
 PATTERNS = [  # id, name, shape, mult, full_grid, exclusive
-    ("row3", "THREE IN A ROW", [(0, 0), (1, 0), (2, 0)], 1.0, False, True),
-    ("row4", "FOUR IN A ROW", [(0, 0), (1, 0), (2, 0), (3, 0)], 2.0, False, True),
-    ("row5", "FULL ROW", [(i, 0) for i in range(5)], 4.0, False, True),
-    ("column", "COLUMN", [(0, 0), (0, 1), (0, 2)], 1.5, False, True),
-    ("diag_down", "DIAGONAL", [(0, 0), (1, 1), (2, 2)], 1.5, False, True),
-    ("diag_up", "DIAGONAL", [(0, 2), (1, 1), (2, 0)], 1.5, False, True),
-    ("zig", "ZIG", [(0, 0), (1, 1), (2, 2), (3, 1), (4, 0)], 5.0, False, True),
-    ("zag", "ZAG", [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)], 5.0, False, True),
+    ("trio", "TRIO", [(0, 0), (1, 0), (2, 0)], 1.0, False, True),
+    ("quad", "QUAD", [(0, 0), (1, 0), (2, 0), (3, 0)], 2.0, False, True),
+    ("row", "FULL ROW", [(i, 0) for i in range(5)], 3.0, False, True),
+    ("pillar", "PILLAR", [(0, 0), (0, 1), (0, 2)], 2.0, False, True),
+    ("fall", "FALL", [(0, 0), (1, 1), (2, 2)], 2.0, False, True),
+    ("rise", "RISE", [(0, 2), (1, 1), (2, 0)], 2.0, False, True),
+    ("fang", "FANG", [(0, 0), (1, 1), (2, 2), (3, 1), (4, 0)], 4.0, False, True),
+    ("crown", "CROWN", [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)], 4.0, False, True),
+    ("grin", "GRIN", [(i, 2) for i in range(5)] + [(0, 1), (4, 1)], 7.0, False, True),
+    ("scowl", "SCOWL", [(i, 0) for i in range(5)] + [(0, 1), (4, 1)], 7.0, False, True),
+    ("pit", "THE PIT", [(1, 0), (2, 0), (3, 0), (1, 1), (3, 1), (1, 2), (2, 2), (3, 2)], 8.0, False, True),
     ("jackpot", "JACKPOT", [], 10.0, True, False),
 ]
 

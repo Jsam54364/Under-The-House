@@ -15,27 +15,42 @@ Every push to `main` builds a debug APK with GitHub Actions:
 
 ## How to play (Stage 1)
 
-- **Swipe left/right** (or the ◀ ▶ buttons) to turn between stations. **Swipe down** at the slots to pull the lever.
+Everything is played by touching things in the room. The only on-screen button is the small menu button in the corner.
+
+- **Look around:** swipe left/right, or tap another machine to walk over to it.
+- **Slots:** tap the **lever** (or swipe down) to pull. The three deck buttons set the bet: **−**, **+** and **max**. Tap either side **board** to read it up close; tap again to step back. Tap the coin tray to hear what's in your hand.
+- **The House:** the register keys **ALL** and **½** deposit coins, **PAY** pays the deadline early. Turn the **crank** to end the round (crank twice if you still have plays). Its forehead CRT shows the debt, the bank, coins in hand and tickets, and plays the round summary.
+- **Props:** try the door, the payphone, the TV and the clock.
 - Each round gives you **7 plays**. A slot pull costs one play plus your bet.
-- Coins **in hand** are what you bet with. Only coins **banked** at The House count toward the debt, and banked coins earn **10% interest** each round.
-- A deadline is **3 rounds**. Pay early at The House for bonus tickets, or end the last round with enough banked. Miss it and The House collects.
-- Clear deadline 10 to choose: **escape**, or **endless** mode where the debt keeps multiplying.
+- Coins **in hand** are what you bet with. Only **banked** coins count toward the debt, and they earn **10% interest** each round. Start a round broke and The House lends you 3¢, adding double that to your debt.
+- A deadline is **3 rounds**. Miss it and The House collects. Clear deadline 10 to choose **escape** or **endless**.
 
 ### Slots: DEAD MAN'S REELS
 
-5x3 reels, weighted symbols. A line pays `symbol value x pattern multiplier x bet`.
+5x3 reels, weighted symbols. A line pays `symbol value x pattern multiplier x bet`. The two boards beside the machine show the live numbers (charms and the shop will change them in Stage 5).
 
-| Symbol | Value | | Pattern | Multiplier |
-|---|---|---|---|---|
-| Lemon | 1 | | 3 in a row | x1 |
-| Cherry | 2 | | 4 in a row | x2 |
-| Bell | 2 | | Full row | x4 |
-| Horseshoe | 3 | | Column, diagonal | x1.5 |
-| Diamond | 5 | | Zig / zag (V shapes) | x5 |
-| Seven | 8 | | Full-grid jackpot | x10 |
-| The Eye | cursed | | | |
+| Symbol | Pays | Chance | Rarity |
+|---|---|---|---|
+| Lemon | 1 | 19% | Common |
+| Cherry | 2 | 19% | Common |
+| Bell | 2 | 14% | Uncommon |
+| Horseshoe | 3 | 14% | Uncommon |
+| Diamond | 4 | 11% | Rare |
+| Key | 5 | 11% | Rare |
+| Seven | 7 | 6.7% | Legendary |
+| The Eye | void | 4.8% | Cursed |
 
-Three Eyes anywhere void the spin. A bigger shape hides the smaller ones inside it (a full row isn't also paid as 4s and 3s).
+| Pattern | Shape | x |
+|---|---|---|
+| TRIO / QUAD / FULL ROW | 3 / 4 / 5 in a row | 1 / 2 / 3 |
+| PILLAR | a column | 2 |
+| FALL / RISE | 3-cell diagonals | 2 |
+| FANG / CROWN | V and ^ across all 5 reels | 4 |
+| GRIN / SCOWL | U and ∩ (a full row plus both ends of the middle) | 7 |
+| THE PIT | the ring around the centre | 8 |
+| JACKPOT | all 15 the same | 10 |
+
+Three Eyes anywhere void the spin. A bigger shape hides the smaller ones inside it (a full row isn't also paid as 4s and 3s). Run modifiers (`GameState.slot_mods`) can raise symbol values, change chances, add to pattern multipliers and add luck, which shifts weight from common symbols to rare ones and away from the Eye.
 
 ## Build stages
 
@@ -55,7 +70,7 @@ assets/textures/   pixel textures from tools/textures/*.py
 assets/fonts/      Debtor, a 5x7 pixel font from tools/font/make_font.py
 data/              .tres content: symbols, patterns, slot config, run config
 scripts/autoload/  EventBus, RNG (seeded streams), GameState, SaveManager, AudioManager
-scripts/core/      render pipeline, room, station camera, materials, coin physics
+scripts/core/      render pipeline, room and props, station camera, materials, tappable objects, coins
 scripts/games/     GameMachine interface, PlayContext scoring, slots
 scripts/house/     The House and its CRT
 scripts/ui/        HUD, menus, theme
@@ -68,7 +83,8 @@ Content is data: add a symbol or pattern by adding a `.tres` and listing it in `
 ## The look
 
 - The 3D room renders into a low-res viewport (about 426x240, picked per device so each low-res pixel is a whole block of screen pixels) and is upscaled nearest-neighbour.
-- `shaders/ps1.gdshader`: vertex snapping, affine texture warping, nearest sampling, per-vertex lighting, ambient occlusion baked into vertex colours.
+- `shaders/ps1.gdshader`: vertex snapping, affine texture warping, nearest sampling with nearest mipmaps (no far-away moire), per-vertex lighting, ambient occlusion baked into vertex colours.
+- The camera holds perfectly still between moves, so vertex snapping doesn't make the room crawl. Settings has a sharper 360p option.
 - `shaders/post_retro.gdshader`: 15-bit colour with 4x4 Bayer dithering, vignette, optional scanlines, flash/fade hooks.
 - Every sound is synthesised in `scripts/audio/synth.gd` at 22,050 Hz and played through a lo-fi distortion + small-room reverb bus.
 

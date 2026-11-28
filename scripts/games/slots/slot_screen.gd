@@ -14,7 +14,7 @@ const CELL := 28
 const COLS := 5
 const ROWS := 3
 const X0 := 26
-const Y0 := 19
+const Y0 := 15
 const AMBER := Color(1.0, 0.7, 0.22)
 const AMBER_DIM := Color(0.42, 0.25, 0.07)
 const BG := Color(0.035, 0.02, 0.015)
@@ -36,6 +36,9 @@ var _time := 0.0
 var _spin_time := 0.0
 
 var bet := 1
+var hand := 0
+var plays := 0
+var plays_max := 7
 var win_shown := 0.0
 var message := "PULL THE LEVER"
 var message_color := AMBER
@@ -167,10 +170,16 @@ func _draw() -> void:
 	# Faint phosphor grid.
 	for y in range(0, H, 4):
 		draw_line(Vector2(0, y), Vector2(W, y), Color(0.08, 0.04, 0.02), 1.0)
-	# Header.
-	_text("BET %s¢" % Fmt.coins(bet), Vector2(6, 11), AMBER, 10)
+	# Header: coins in hand and the bet.
+	_text("HAND %s¢" % Fmt.coins(hand), Vector2(6, 10), AMBER, 10)
+	var bet_txt := "BET %s¢" % Fmt.coins(bet)
+	_text(bet_txt, Vector2(W - 6 - _width(bet_txt, 10), 10), AMBER, 10)
+	# Footer: plays left as lamps, and the last win.
+	_text("PLAYS", Vector2(6, H - 4), AMBER_DIM, 10)
+	for i in plays_max:
+		draw_rect(Rect2(38 + i * 6, H - 10, 4, 5), AMBER if i < plays else Color(0.18, 0.1, 0.04))
 	var win_txt := "WIN %s¢" % Fmt.coins(int(round(win_shown)))
-	_text(win_txt, Vector2(W - 6 - _width(win_txt, 10), 11), AMBER if win_shown > 0 else AMBER_DIM, 10)
+	_text(win_txt, Vector2(W - 6 - _width(win_txt, 10), H - 4), AMBER if win_shown > 0 else AMBER_DIM, 10)
 	# Reel frames.
 	var frame := Rect2(X0 - 3, Y0 - 3, COLS * CELL + 6, ROWS * CELL + 6)
 	draw_rect(frame, AMBER_DIM, false, 1.0)
@@ -193,7 +202,7 @@ func _draw() -> void:
 	elif idle_attract:
 		msg = ""
 	if msg != "":
-		_text(msg, Vector2((W - _width(msg, 10)) / 2, H - 6), message_color, 10)
+		_text(msg, Vector2((W - _width(msg, 10)) / 2, H - 15), message_color, 10)
 	if void_flash > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(0.6, 0.0, 0.25, void_flash * 0.45))
 

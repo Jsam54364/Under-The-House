@@ -39,6 +39,7 @@ static func open(parent: Node, view: RetroView, on_debug: Callable, on_abandon: 
 	_toggle(toggles, "HAPTICS", "haptics", func(_on: bool) -> void: AudioManager.haptic(40))
 	_toggle(toggles, "PS1 WOBBLE", "jitter", func(on: bool) -> void: view.set_jitter(1.0 if on else 0.0), true)
 	_toggle(toggles, "SHOW FPS", "show_fps", func(_on: bool) -> void: pass)
+	_toggle(toggles, "SHARPER 360P", "hi_res", func(on: bool) -> void: view.set_hi_res(on))
 	var row2 := HBoxContainer.new()
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
 	row2.add_child(UIKit.button("DEBUG", func() -> void:

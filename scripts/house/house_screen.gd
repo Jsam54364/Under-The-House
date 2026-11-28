@@ -15,6 +15,8 @@ var target_shown := 0.0
 var banked_shown := 0.0
 var big_message := ""
 var big_color := GREEN
+var page := ""
+var page_color := GREEN
 var _time := 0.0
 
 
@@ -39,6 +41,12 @@ func flash_message(text: String, col := GREEN, seconds := 2.5) -> void:
 		big_message = ""
 
 
+## A page that stays until replaced (round summaries). Empty string clears it.
+func show_page(text: String, col := GREEN) -> void:
+	page = text
+	page_color = col
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	queue_redraw()
@@ -46,6 +54,12 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.01, 0.03, 0.015))
+	if page != "":
+		var lines2 := page.split("\n")
+		var y1 := (H - lines2.size() * 22) / 2.0 + 17
+		for i in lines2.size():
+			_center(lines2[i], y1 + i * 22, page_color, 20)
+		return
 	if big_message != "":
 		var on := int(_time * 6.0) % 2 == 0
 		var lines := big_message.split("\n")
@@ -59,10 +73,14 @@ func _draw() -> void:
 		if int(_time * 2.0) % 2 == 0:
 			_center("INSERT SOUL", 64, GREEN_DIM, 10)
 		return
+	var left := GameState.rounds_left()
+	var short := GameState.shortfall() > 0
+	var urgent := left <= 1 and short
 	var dl := "ENDLESS %d" % GameState.deadline if GameState.endless \
 		else "DEADLINE %d/%d" % [GameState.deadline, GameState.final_deadline()]
-	_center(dl, 9, GREEN_DIM, 10)
-	var short := GameState.shortfall() > 0
+	var due := "NOW" if left <= 1 else "IN %d" % left
+	_text(dl, Vector2(4, 9), GREEN_DIM, 10)
+	_text("DUE " + due, Vector2(W - 4 - _w("DUE " + due), 9), RED if urgent and int(_time * 4.0) % 2 == 0 else GREEN, 10)
 	_row("DEBT", Fmt.coins(int(round(target_shown)), 5), 27, GREEN)
 	_row("BANK", Fmt.coins(int(round(banked_shown)), 5), 46, GREEN if not short else GREEN.lerp(RED, 0.3))
 	var frac := clampf(banked_shown / maxf(1.0, target_shown), 0.0, 1.0)
@@ -70,10 +88,9 @@ func _draw() -> void:
 	var fill := int(floor(frac * segs))
 	for i in segs:
 		draw_rect(Rect2(4 + i * 10, 51, 8, 6), GREEN if i < fill else Color(0.04, 0.13, 0.06))
-	var left := GameState.rounds_left()
-	var due := "DUE NOW" if left <= 1 else "DUE IN %d" % left
-	var urgent := left <= 1 and short
-	_center(due, 68, RED if urgent and int(_time * 4.0) % 2 == 0 else GREEN, 10)
+	_text("HAND %s\u00a2" % Fmt.coins(GameState.coins), Vector2(4, 68), GREEN, 10)
+	var tk := "\u00a4%d" % GameState.tickets
+	_text(tk, Vector2(W - 4 - _w(tk), 68), GREEN, 10)
 
 
 func _row(label: String, value: String, y: float, col: Color) -> void:

@@ -27,6 +27,10 @@ func _ready() -> void:
 		var mat := MaterialLib.make_screen_material(tex, Vector2(tex.get_size()))
 		mat.set_shader_parameter("brightness", 0.7)
 		mi.set_surface_override_material(info["surface"], mat)
+	var it := Interactable.wrap(model, &"out_of_order", station, "OUT OF ORDER", Callable(), 0.02, false, true)
+	it.activated.connect(func(_i: Interactable) -> void:
+		AudioManager.play("thunk", 0.8, -4.0)
+		EventBus.tooltip.emit("OUT OF ORDER. COMING SOON."))
 	for mn in ["marquee_blackjack", "marquee_roulette", "marquee_poker"]:
 		if model_path.get_file().get_basename() in mn:
 			marquee_mat = MaterialLib.get_material(mn)

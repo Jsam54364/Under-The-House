@@ -39,6 +39,15 @@ static func open(parent: Node, main: Node) -> Control:
 		["NEXT: JACKPOT", func(): main.call("debug_force_slots", "jackpot")],
 		["NEXT: VOID", func(): main.call("debug_force_slots", "void")],
 		["DIE NOW", func(): main.call("debug_die")],
+		["+1 ALL VALUES", func():
+			for s in main.slots.config.symbols:
+				if not s.cursed:
+					GameState.mod_slot("value", String(s.id), 1.0)],
+		["+1 LUCK", func(): GameState.mod_slot("luck", "", 1.0)],
+		["+1 ALL PATTERNS", func():
+			for p in main.slots.config.patterns:
+				GameState.mod_slot("pattern", String(p.id), 1.0)],
+		["EYES x2 CHANCE", func(): GameState.mod_slot("chance", "eye", 2.0)],
 		["CHARMS (STAGE 5)", Callable()],
 	]
 	for it in items:

@@ -22,6 +22,8 @@ var plays_max := 0
 var endless := false
 var debt_extra := 0          # added to the current target by The House's "charity"
 var slot_bet := 1
+## Run-level slot modifiers (symbol value/chance, pattern multipliers, luck). See SlotLogic.
+var slot_mods: Dictionary = {"value": {}, "chance": {}, "pattern": {}, "luck": 0.0}
 var busy := false            # a play is resolving: block station changes, rounds ending, saves
 
 var stats := {}
@@ -108,6 +110,8 @@ func new_run(seed_in: int) -> void:
 	banked = 0
 	tickets = config.starting_tickets
 	slot_bet = 1
+	slot_mods = SlotLogic.empty_mods()
+	EventBus.slot_mods_changed.emit()
 	run_active = true
 	phase = Phase.PLAYING
 	EventBus.run_started.emit()
@@ -286,6 +290,17 @@ func summary_stats() -> Dictionary:
 	return s
 
 
+## Adjust a slot modifier (charms, shop and the debug menu use this).
+func mod_slot(kind: String, id: String, amount: float) -> void:
+	if kind == "luck":
+		slot_mods["luck"] = float(slot_mods.get("luck", 0.0)) + amount
+	elif kind == "chance":
+		slot_mods["chance"][id] = float(slot_mods["chance"].get(id, 1.0)) * amount
+	else:
+		slot_mods[kind][id] = float(slot_mods[kind].get(id, 0.0)) + amount
+	EventBus.slot_mods_changed.emit()
+
+
 func set_busy(b: bool) -> void:
 	busy = b
 	EventBus.play_busy_changed.emit(b)
@@ -306,6 +321,7 @@ func to_dict() -> Dictionary:
 		"coins": str(coins), "banked": str(banked), "tickets": tickets,
 		"plays_left": plays_left, "plays_max": plays_max, "endless": endless,
 		"debt_extra": str(debt_extra), "slot_bet": slot_bet, "stats": stats, "rng": RNG.get_state(),
+		"slot_mods": slot_mods,
 	}
 
 
@@ -323,6 +339,14 @@ func from_dict(d: Dictionary) -> bool:
 	endless = bool(d.get("endless", false))
 	debt_extra = int(str(d.get("debt_extra", "0")))
 	slot_bet = int(d.get("slot_bet", 1))
+	slot_mods = SlotLogic.empty_mods()
+	var sm: Dictionary = d.get("slot_mods", {})
+	for k in ["value", "chance", "pattern"]:
+		var src: Dictionary = sm.get(k, {})
+		for id in src:
+			slot_mods[k][id] = src[id]
+	slot_mods["luck"] = float(sm.get("luck", 0.0))
+	EventBus.slot_mods_changed.emit()
 	_reset_stats()
 	var st: Dictionary = d.get("stats", {})
 	for k in st:

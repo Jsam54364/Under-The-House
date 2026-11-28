@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SymbolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"key"
+display_name = "Key"
+value = 5
+weight = 11.0
+atlas_index = 7
+color = Color(1, 0.8, 0.3, 1)
+cursed = false
+description = "Opens something. Not the door."

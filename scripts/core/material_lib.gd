@@ -7,6 +7,7 @@ extends RefCounted
 
 const PS1_SHADER := preload("res://shaders/ps1.gdshader")
 const CRT_SHADER := preload("res://shaders/crt_screen.gdshader")
+const STATIC_SHADER := preload("res://shaders/tv_static.gdshader")
 const TEX_DIR := "res://assets/textures/"
 
 ## Optional settings per material name:
@@ -39,6 +40,24 @@ const SPECS := {
 	"glass_dark": {"tint": Color(0.9, 1.0, 0.95)},
 	"coin": {"affine": 0.0, "tint": Color(1.25, 1.15, 0.95), "emission": Color(0.3, 0.22, 0.08), "energy": 0.5},
 	"black": {},
+	"label_minus": {"affine": 0.0, "alpha_cut": true},
+	"label_plus": {"affine": 0.0, "alpha_cut": true},
+	"label_max": {"affine": 0.0, "alpha_cut": true},
+	"key_all": {"affine": 0.0},
+	"key_half": {"affine": 0.0},
+	"key_pay": {"affine": 0.0},
+	"clock_face": {"affine": 0.0, "alpha_cut": true},
+	"cards": {"affine": 0.0},
+	"newspaper": {"affine": 0.0},
+	"cobweb": {"affine": 0.0, "alpha_cut": true, "ao": 0.0, "tint": Color(0.75, 0.75, 0.72)},
+	"stain_wall": {"alpha_cut": true, "affine": 0.0},
+	"stain_rust": {"alpha_cut": true, "affine": 0.0},
+	"puddle": {"alpha_cut": true, "affine": 0.0, "emission": Color(0.05, 0.07, 0.08), "energy": 0.3},
+	"scratch_tally": {"alpha_cut": true, "affine": 0.0},
+	"poster_missing": {"alpha_cut": true, "affine": 0.0},
+	"glass_green": {"emission": Color(0.04, 0.1, 0.05), "energy": 0.4},
+	"glass_brown": {"emission": Color(0.1, 0.06, 0.02), "energy": 0.4},
+	"neon": {"tex": "white", "tint": Color(1.0, 0.35, 0.65), "emission": Color(1.0, 0.25, 0.6), "energy": 2.2, "ao": 0.0},
 }
 
 static var _cache: Dictionary = {}
@@ -47,6 +66,12 @@ static var _cache: Dictionary = {}
 static func get_material(mat_name: String) -> ShaderMaterial:
 	if _cache.has(mat_name):
 		return _cache[mat_name]
+	if mat_name == "tv_static":
+		var st := ShaderMaterial.new()
+		st.shader = STATIC_SHADER
+		st.resource_name = mat_name
+		_cache[mat_name] = st
+		return st
 	var spec: Dictionary = SPECS.get(mat_name, {})
 	var tex_name: String = spec.get("tex", mat_name)
 	var path := TEX_DIR + tex_name + ".png"

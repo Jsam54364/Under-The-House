@@ -14,7 +14,7 @@ dest_files=["res://.godot/imported/debtor.ttf-49351a612545fd792510595237d206bf.f
 
 Rendering=null
 antialiasing=0
-generate_mipmaps=false
+generate_mipmaps=true
 disable_embedded_bitmaps=true
 multichannel_signed_distance_field=false
 msdf_pixel_range=8

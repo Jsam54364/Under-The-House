@@ -5,7 +5,7 @@ extends Control
 ## vignette, scanlines). The scale is picked from the physical window height so every
 ## low-res pixel maps to an exact block of screen pixels.
 
-const TARGET_HEIGHT := 240.0
+var target_height := 240.0
 const POST_SHADER := preload("res://shaders/post_retro.gdshader")
 
 var viewport: SubViewport
@@ -56,11 +56,18 @@ func _resize() -> void:
 	var win := Vector2(get_window().size)
 	if win.y < 1.0:
 		return
-	pixel_scale = maxi(1, int(round(win.y / TARGET_HEIGHT)))
+	pixel_scale = maxi(1, int(round(win.y / target_height)))
 	var size := Vector2i(int(ceil(win.x / pixel_scale)), int(ceil(win.y / pixel_scale)))
 	viewport.size = size
 	post.set_shader_parameter("low_res", Vector2(size))
 	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(size))
+
+
+## 240 lines (default, the PS1 look) or 360 lines (sharper, less shimmer far away).
+func set_hi_res(on: bool) -> void:
+	target_height = 360.0 if on else 240.0
+	if viewport:
+		_resize()
 
 
 func set_scanlines(on: bool) -> void:

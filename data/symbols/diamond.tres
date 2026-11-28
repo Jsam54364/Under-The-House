@@ -6,8 +6,8 @@
 script = ExtResource("1")
 id = &"diamond"
 display_name = "Diamond"
-value = 5
-weight = 10.0
+value = 4
+weight = 11.0
 atlas_index = 4
 color = Color(0.45, 0.9, 1, 1)
 cursed = false
