@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SymbolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"seven"
+display_name = "Seven"
+value = 8
+weight = 6.0
+atlas_index = 5
+color = Color(1, 0.3, 0.25, 1)
+cursed = false
+description = "The House's favourite number."

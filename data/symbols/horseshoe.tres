@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SymbolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"horseshoe"
+display_name = "Horseshoe"
+value = 3
+weight = 13.0
+atlas_index = 3
+color = Color(0.7, 0.72, 0.78, 1)
+cursed = false
+description = "Nailed upside down. Luck drains out."

@@ -1,0 +1,835 @@
+"""Low-poly models for Under The House, built in Blender from code.
+
+Every prop is assembled from boxes, cylinders, tubes and quads in a bmesh, UV-mapped by box
+projection at a fixed texel density (or explicit 0..1 UVs for signs/screens), placed in the
+room, AO-baked into vertex colours with Cycles, then exported to assets/models/*.glb.
+
+Material names are the contract with Godot: res://scripts/core/material_lib.gd turns each
+name into a PS1 ShaderMaterial using assets/textures/<name>.png and its own settings.
+
+Run (needs the `bpy` module, e.g. `pip install bpy`):
+    python3 tools/blender/build_assets.py
+
+Coordinates are Blender's (Z up). glTF export converts to Godot's Y up:
+    Godot (x, y, z) = Blender (x, z, -y)  ->  Blender +Y is Godot -Z ("north").
+Every machine is modelled with its front facing Blender -Y, origin at floor centre.
+"""
+import math
+import os
+
+import bpy  # noqa: E402  (bpy must be imported before bmesh)
+import bmesh
+from mathutils import Euler, Matrix, Vector
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "assets", "models")
+
+# Metres per texture repeat, per material (texel density ~110-130 px/m).
+TILE = {
+    "tile_floor": 0.6, "tile_wall": 0.6, "plaster": 0.8, "concrete": 0.8, "metal_rust": 0.5,
+    "paint_red": 0.55, "paint_green": 0.55, "paint_black": 0.55, "pipe": 0.4, "chrome": 0.3,
+    "brass": 0.55, "wood_dark": 0.5, "wood_light": 0.45, "felt_green": 0.6, "leather": 0.3,
+    "vinyl_red": 0.3, "plastic_red": 0.12, "plastic_yellow": 0.12, "plastic_black": 0.15,
+    "plastic_white": 0.12, "plastic_green": 0.12, "grate": 0.3, "cardboard": 0.35, "ivory": 0.1,
+    "glass_dark": 0.4, "black": 1.0, "white": 1.0,
+}
+
+ROOM_HALF = 2.75
+ROOM_H = 2.7
+
+# Stations around the stool: (name, bearing degrees clockwise from north, distance).
+STATIONS = [
+    ("Slots", 0.0, 1.30),
+    ("House", 46.0, 2.05),
+    ("Blackjack", 90.0, 1.38),
+    ("Roulette", 180.0, 1.45),
+    ("Poker", 270.0, 1.30),
+]
+
+
+# --------------------------------------------------------------------------- builder
+
+class MB:
+    """Accumulates primitives into one bmesh with per-face materials and UVs."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.explicit = self.bm.faces.layers.int.new("explicit")
+        self.mats = []
+
+    def mi(self, mat):
+        if mat not in self.mats:
+            self.mats.append(mat)
+        return self.mats.index(mat)
+
+    def _tag(self, faces, mat):
+        idx = self.mi(mat)
+        for f in faces:
+            f.material_index = idx
+        return faces
+
+    @staticmethod
+    def _m(loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
+        return Matrix.Translation(Vector(loc)) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
+
+    def box(self, size, loc, mat, rot=(0, 0, 0), bevel=0.0, unit_uv=False):
+        before = set(self.bm.faces)
+        res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=self._m(loc, rot, size))
+        verts = res["verts"]
+        if bevel > 0:
+            edges = list({e for v in verts for e in v.link_edges})
+            bmesh.ops.bevel(self.bm, geom=edges, offset=bevel, segments=1, affect="EDGES", profile=0.5)
+        faces = [f for f in self.bm.faces if f not in before]
+        self._tag(faces, mat)
+        if unit_uv:
+            for f in faces:
+                self._unit_uv(f)
+        return faces
+
+    def cyl(self, r, depth, loc, mat, rot=(0, 0, 0), segs=8, r2=None, caps=True):
+        before = set(self.bm.faces)
+        bmesh.ops.create_cone(self.bm, cap_ends=caps, cap_tris=False, segments=segs, radius1=r,
+                              radius2=r if r2 is None else r2, depth=depth, matrix=self._m(loc, rot))
+        return self._tag([f for f in self.bm.faces if f not in before], mat)
+
+    def sphere(self, r, loc, mat, segs=8, rings=5, scale=(1, 1, 1)):
+        before = set(self.bm.faces)
+        bmesh.ops.create_uvsphere(self.bm, u_segments=segs, v_segments=rings, radius=r,
+                                  matrix=self._m(loc, (0, 0, 0), scale))
+        return self._tag([f for f in self.bm.faces if f not in before], mat)
+
+    def tube(self, path, r, mat, segs=6, closed=False):
+        """Sweep a circle along a polyline (pipes, cords, rings)."""
+        pts = [Vector(p) for p in path]
+        rings = []
+        n = len(pts)
+        for i, p in enumerate(pts):
+            if closed:
+                t = (pts[(i + 1) % n] - pts[i - 1]).normalized()
+            elif i == 0:
+                t = (pts[1] - p).normalized()
+            elif i == n - 1:
+                t = (p - pts[i - 1]).normalized()
+            else:
+                t = ((pts[i + 1] - p).normalized() + (p - pts[i - 1]).normalized()).normalized()
+            up = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
+            a = t.cross(up).normalized()
+            b = t.cross(a).normalized()
+            ring = [self.bm.verts.new(p + (a * math.cos(k * 2 * math.pi / segs) + b * math.sin(k * 2 * math.pi / segs)) * r)
+                    for k in range(segs)]
+            rings.append(ring)
+        faces = []
+        count = n if closed else n - 1
+        for i in range(count):
+            r0, r1 = rings[i], rings[(i + 1) % n]
+            for k in range(segs):
+                faces.append(self.bm.faces.new((r0[k], r0[(k + 1) % segs], r1[(k + 1) % segs], r1[k])))
+        if not closed:
+            faces.append(self.bm.faces.new(list(reversed(rings[0]))))
+            faces.append(self.bm.faces.new(rings[-1]))
+        return self._tag(faces, mat)
+
+    def quad(self, corners, mat, uvs=((0, 0), (1, 0), (1, 1), (0, 1)), subdiv=(1, 1), bulge=0.0, normal_push=None):
+        """Explicit-UV grid quad. corners: bl, br, tr, tl. bulge pushes the centre along normal_push."""
+        bl, br, tr, tl = [Vector(c) for c in corners]
+        nx, ny = subdiv
+        grid = []
+        for j in range(ny + 1):
+            row = []
+            for i in range(nx + 1):
+                u, v = i / nx, j / ny
+                p = (bl * (1 - u) + br * u) * (1 - v) + (tl * (1 - u) + tr * u) * v
+                if bulge and normal_push is not None:
+                    p = p + Vector(normal_push) * bulge * math.sin(u * math.pi) * math.sin(v * math.pi)
+                row.append((self.bm.verts.new(p), u, v))
+            grid.append(row)
+        u0, v0 = uvs[0]
+        u1, v1 = uvs[2]
+        faces = []
+        for j in range(ny):
+            for i in range(nx):
+                cells = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
+                f = self.bm.faces.new([c[0] for c in cells])
+                f[self.explicit] = 1
+                for loop, c in zip(f.loops, cells):
+                    loop[self.uv].uv = (u0 + (u1 - u0) * c[1], v0 + (v1 - v0) * c[2])
+                faces.append(f)
+        return self._tag(faces, mat)
+
+    def poly_prism(self, outline, z0, z1, mat, cap_mat=None, top_uv=None, bot_uv=False):
+        """Extrude a 2D outline (x, y) between z0 and z1. top_uv=(minx, miny, maxx, maxy) for planar 0..1 top UVs."""
+        bot = [self.bm.verts.new((x, y, z0)) for x, y in outline]
+        top = [self.bm.verts.new((x, y, z1)) for x, y in outline]
+        n = len(outline)
+        sides = [self.bm.faces.new((bot[i], bot[(i + 1) % n], top[(i + 1) % n], top[i])) for i in range(n)]
+        self._tag(sides, mat)
+        tf = self.bm.faces.new(top)
+        bf = self.bm.faces.new(list(reversed(bot)))
+        self._tag([tf, bf], cap_mat or mat)
+        if top_uv:
+            x0, y0, x1, y1 = top_uv
+            for face, flip in ((tf, False), (bf, True)) if bot_uv else ((tf, False),):
+                face[self.explicit] = 1
+                for loop in face.loops:
+                    co = loop.vert.co
+                    u = (co.x - x0) / (x1 - x0)
+                    loop[self.uv].uv = (1 - u if flip else u, (co.y - y0) / (y1 - y0))
+        return sides + [tf, bf]
+
+    def _unit_uv(self, f):
+        n = f.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        cos = [l.vert.co for l in f.loops]
+        def proj(c):
+            if ax == 2:
+                return (c.x, c.y)
+            if ax == 0:
+                return (c.y * (1 if n.x > 0 else -1), c.z)
+            return (c.x * (-1 if n.y > 0 else 1), c.z)
+        ps = [proj(c) for c in cos]
+        us = [p[0] for p in ps]
+        vs = [p[1] for p in ps]
+        du = max(us) - min(us) or 1
+        dv = max(vs) - min(vs) or 1
+        for loop, p in zip(f.loops, ps):
+            loop[self.uv].uv = ((p[0] - min(us)) / du, (p[1] - min(vs)) / dv)
+        f[self.explicit] = 1
+
+    def build(self, parent=None, loc=(0, 0, 0), rot=(0, 0, 0)):
+        bm = self.bm
+        bm.normal_update()
+        for f in bm.faces:
+            if f[self.explicit]:
+                continue
+            mat = self.mats[f.material_index]
+            tile = TILE.get(mat, 0.5)
+            n = f.normal
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            for loop in f.loops:
+                c = loop.vert.co
+                if ax == 2:
+                    u, v = c.x, c.y * (1 if n.z > 0 else -1)
+                elif ax == 0:
+                    u, v = c.y * (1 if n.x > 0 else -1), c.z
+                else:
+                    u, v = c.x * (-1 if n.y > 0 else 1), c.z
+                loop[self.uv].uv = (u / tile, v / tile)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
+        me = bpy.data.meshes.new(self.name)
+        bm.to_mesh(me)
+        bm.free()
+        for m in self.mats:
+            mat = bpy.data.materials.get(m) or bpy.data.materials.new(m)
+            me.materials.append(mat)
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.location = loc
+        ob.rotation_euler = rot
+        if parent is not None:
+            ob.parent = parent
+        return ob
+
+
+def empty(name, loc=(0, 0, 0), rot=(0, 0, 0), parent=None):
+    e = bpy.data.objects.new(name, None)
+    e.empty_display_size = 0.1
+    bpy.context.scene.collection.objects.link(e)
+    e.location = loc
+    e.rotation_euler = rot
+    if parent is not None:
+        e.parent = parent
+    return e
+
+
+def colbox(name, size, loc, parent, rot=(0, 0, 0)):
+    """Invisible collision box (Godot suffix -convcolonly)."""
+    mb = MB(name + "-convcolonly")
+    mb.box(size, loc, "black", rot=rot)
+    return mb.build(parent)
+
+
+def ring(cx, cy, z, r, n=12):
+    return [(cx + math.cos(i * 2 * math.pi / n) * r, cy + math.sin(i * 2 * math.pi / n) * r, z) for i in range(n)]
+
+
+# --------------------------------------------------------------------------- props
+
+def build_slots(root):
+    b = MB("SlotBody")
+    # Base cabinet with chrome kick strip.
+    b.box((0.78, 0.62, 0.84), (0, 0, 0.45), "paint_red", bevel=0.012)
+    b.box((0.80, 0.64, 0.05), (0, 0, 0.025), "chrome", bevel=0.005)
+    # Belly glass with chrome frame.
+    b.box((0.62, 0.02, 0.34), (0, -0.312, 0.36), "chrome")
+    b.quad([(-0.28, -0.324, 0.21), (0.28, -0.324, 0.21), (0.28, -0.324, 0.51), (-0.28, -0.324, 0.51)], "glass_dark")
+    # Coin tray (high, under the button deck, so payouts pile up in view) + chute.
+    b.box((0.52, 0.17, 0.02), (0, -0.395, 0.62), "chrome")
+    b.box((0.52, 0.02, 0.08), (0, -0.48, 0.65), "chrome", bevel=0.004)
+    b.box((0.02, 0.17, 0.08), (-0.25, -0.395, 0.65), "chrome")
+    b.box((0.02, 0.17, 0.08), (0.25, -0.395, 0.65), "chrome")
+    b.box((0.5, 0.15, 0.015), (0, -0.39, 0.6), "black")
+    b.box((0.2, 0.02, 0.09), (0, -0.313, 0.76), "black")
+    b.box((0.24, 0.03, 0.02), (0, -0.318, 0.815), "chrome")
+    # Button deck.
+    b.box((0.80, 0.34, 0.06), (0, -0.17, 0.9), "paint_black", bevel=0.01)
+    b.box((0.82, 0.02, 0.07), (0, -0.345, 0.9), "chrome")
+    for i, (x, m) in enumerate(((-0.26, "plastic_white"), (-0.14, "plastic_yellow"), (-0.02, "plastic_yellow"))):
+        b.cyl(0.03, 0.025, (x, -0.24, 0.94), m, segs=8)
+        b.cyl(0.036, 0.008, (x, -0.24, 0.932), "chrome", segs=8)
+    # Upper body + screen bezel.
+    b.box((0.76, 0.46, 0.72), (0, 0.06, 1.29), "paint_red", bevel=0.012)
+    sz0, sz1, sx = 1.03, 1.43, 0.3
+    fy = -0.174
+    b.box((0.70, 0.05, 0.05), (0, fy - 0.02, sz1 + 0.035), "plastic_black", bevel=0.008)
+    b.box((0.70, 0.05, 0.05), (0, fy - 0.02, sz0 - 0.035), "plastic_black", bevel=0.008)
+    b.box((0.05, 0.05, 0.47), (-sx - 0.035, fy - 0.02, (sz0 + sz1) / 2), "plastic_black", bevel=0.008)
+    b.box((0.05, 0.05, 0.47), (sx + 0.035, fy - 0.02, (sz0 + sz1) / 2), "plastic_black", bevel=0.008)
+    # Coin slot plate and a speaker grille under the screen.
+    b.box((0.07, 0.02, 0.12), (0.28, fy - 0.005, 0.97), "chrome", bevel=0.004)
+    b.box((0.01, 0.01, 0.06), (0.28, fy - 0.016, 0.97), "black")
+    for k in range(5):
+        b.box((0.3, 0.01, 0.008), (-0.08, fy - 0.004, 0.95 + k * 0.016), "black")
+    # Chrome seam between base and upper body.
+    b.box((0.80, 0.50, 0.025), (0, 0.06, 0.935), "chrome")
+    # Marquee housing + chrome cap.
+    b.box((0.84, 0.50, 0.30), (0, 0.04, 1.80), "paint_red", bevel=0.012)
+    b.box((0.88, 0.54, 0.035), (0, 0.04, 1.965), "chrome", bevel=0.006)
+    b.box((0.88, 0.54, 0.03), (0, 0.04, 1.645), "chrome", bevel=0.006)
+    # Lever mount on the right side.
+    b.box((0.06, 0.16, 0.2), (0.41, 0.0, 1.06), "chrome", bevel=0.01)
+    b.cyl(0.045, 0.05, (0.445, 0.0, 1.06), "chrome", rot=(0, math.pi / 2, 0), segs=10)
+    # Bolts.
+    for x in (-0.34, 0.34):
+        for z in (0.12, 0.56):
+            b.cyl(0.012, 0.01, (x, -0.312, z), "chrome", rot=(math.pi / 2, 0, 0), segs=6)
+    b.build(root)
+
+    s = MB("Screen")
+    s.quad([(-sx, fy, sz0), (sx, fy, sz0), (sx, fy, sz1), (-sx, fy, sz1)], "screen_slots",
+           subdiv=(6, 4), bulge=0.018, normal_push=(0, -1, 0))
+    s.build(root)
+    m = MB("Marquee")
+    m.quad([(-0.39, -0.211, 1.683), (0.39, -0.211, 1.683), (0.39, -0.211, 1.917), (-0.39, -0.211, 1.917)], "marquee_slots")
+    m.build(root)
+
+    lv = MB("Lever")
+    lv.cyl(0.03, 0.04, (0.0, 0, 0), "chrome", rot=(0, math.pi / 2, 0), segs=8)
+    lv.tube([(0.02, 0, 0), (0.03, -0.02, 0.18), (0.03, -0.05, 0.42)], 0.016, "chrome", segs=6)
+    lv.sphere(0.055, (0.03, -0.05, 0.46), "plastic_red", segs=10, rings=6)
+    lv.build(root, loc=(0.47, 0.0, 1.06))
+
+    bc = MB("Beacon")
+    bc.cyl(0.07, 0.03, (0, 0, 0.015), "chrome", segs=10)
+    bc.sphere(0.06, (0, 0, 0.05), "beacon", segs=10, rings=5, scale=(1, 1, 1.1))
+    bc.build(root, loc=(0, 0.04, 1.98))
+
+    empty("CoinSpawn", (0, -0.33, 0.76), parent=root)
+    # Collision for coins: tray floor, lips and the cabinet front.
+    colbox("TrayFloor", (0.52, 0.17, 0.04), (0, -0.395, 0.61), root)
+    colbox("TrayLipF", (0.52, 0.02, 0.14), (0, -0.48, 0.68), root)
+    colbox("TrayLipL", (0.02, 0.17, 0.14), (-0.25, -0.395, 0.68), root)
+    colbox("TrayLipR", (0.02, 0.17, 0.14), (0.25, -0.395, 0.68), root)
+    colbox("Cabinet", (0.78, 0.62, 0.9), (0, 0, 0.45), root)
+
+
+def build_house(root):
+    b = MB("HouseBody")
+    # Pedestal with claw feet.
+    b.box((0.78, 0.62, 0.62), (0, 0.05, 0.36), "paint_black", bevel=0.015)
+    b.box((0.84, 0.68, 0.05), (0, 0.05, 0.69), "brass", bevel=0.008)
+    b.box((0.84, 0.68, 0.06), (0, 0.05, 0.05), "brass", bevel=0.008)
+    for x in (-0.36, 0.36):
+        for y in (-0.24, 0.34):
+            b.sphere(0.06, (x, y, 0.04), "brass", segs=8, rings=4)
+    # Body with a sloped key deck (the register keys).
+    b.box((1.04, 0.64, 0.5), (0, 0.06, 0.97), "brass", bevel=0.015)
+    deck = [(-0.5, -0.26), (0.5, -0.26), (0.5, -0.02), (-0.5, -0.02)]
+    b.poly_prism([(x, y) for x, y in deck], 1.18, 1.22, "brass")
+    b.box((1.0, 0.26, 0.06), (0, -0.16, 1.24), "paint_black", rot=(-0.35, 0, 0))
+    for row in range(3):
+        for col in range(9):
+            x = -0.4 + col * 0.1
+            y = -0.25 + row * 0.075
+            z = 1.255 + row * 0.027
+            b.cyl(0.026, 0.025, (x, y, z), "ivory", rot=(-0.35, 0, 0), segs=8)
+            b.cyl(0.006, 0.04, (x, y + 0.008, z - 0.02), "chrome", rot=(-0.35, 0, 0), segs=4)
+    # Recessed neck behind the jaw drawer, then the head.
+    b.box((0.96, 0.44, 0.28), (0, 0.16, 1.33), "brass", bevel=0.01)
+    b.box((1.0, 0.62, 0.62), (0, 0.1, 1.76), "brass", bevel=0.02)
+    # Mouth cavity + upper teeth.
+    b.box((0.76, 0.06, 0.16), (0, -0.2, 1.53), "black")
+    for i in range(10):
+        x = -0.33 + i * 0.0733
+        b.box((0.058, 0.04, 0.075 - abs(i - 4.5) * 0.004), (x, -0.22, 1.578), "ivory", bevel=0.006)
+    b.box((0.82, 0.05, 0.035), (0, -0.215, 1.625), "chrome", bevel=0.006)  # upper lip
+    # Eye sockets (chrome rims) and brows.
+    for x in (-0.25, 0.25):
+        b.cyl(0.14, 0.05, (x, -0.205, 1.86), "chrome", rot=(math.pi / 2, 0, 0), segs=12)
+        b.box((0.3, 0.05, 0.04), (x, -0.215, 2.02), "chrome", rot=(0, 0.28 if x < 0 else -0.28, 0), bevel=0.006)
+    # Nose: a coin slot.
+    b.box((0.09, 0.04, 0.15), (0, -0.215, 1.72), "chrome", bevel=0.008)
+    b.box((0.012, 0.02, 0.1), (0, -0.237, 1.72), "black")
+    # Crank on the right.
+    b.cyl(0.06, 0.06, (0.53, 0.1, 1.2), "chrome", rot=(0, math.pi / 2, 0), segs=10)
+    b.box((0.03, 0.04, 0.3), (0.57, 0.1, 1.08), "chrome", bevel=0.006)
+    b.cyl(0.03, 0.12, (0.62, 0.1, 0.94), "wood_dark", rot=(0, math.pi / 2, 0), segs=8)
+    # Forehead CRT housing (big enough to read at 240p).
+    b.box((0.9, 0.46, 0.5), (0, 0.12, 2.31), "brass", bevel=0.015)
+    b.box((0.78, 0.04, 0.45), (0, -0.115, 2.31), "plastic_black", bevel=0.01)
+    # Crown sign with two bulbs.
+    b.box((0.86, 0.06, 0.16), (0, 0.12, 2.64), "brass", bevel=0.01)
+    b.quad([(-0.4, 0.088, 2.57), (0.4, 0.088, 2.57), (0.4, 0.088, 2.71), (-0.4, 0.088, 2.71)], "plate_house")
+    for x in (-0.47, 0.47):
+        b.sphere(0.035, (x, 0.12, 2.68), "bulb", segs=8, rings=4)
+    # Rivets around the head.
+    for x in (-0.46, 0.46):
+        for z in (1.5, 1.7, 1.9, 2.02):
+            b.cyl(0.012, 0.012, (x, -0.21, z), "chrome", rot=(math.pi / 2, 0, 0), segs=6)
+    b.build(root)
+
+    for name, x in (("EyeL", -0.25), ("EyeR", 0.25)):
+        e = MB(name)
+        e.cyl(0.115, 0.02, (0, 0, 0), "eye_glow", rot=(math.pi / 2, 0, 0), segs=12)
+        # Front face of the eye gets explicit planar UVs for the slit pupil.
+        e.quad([(-0.115, -0.0105, -0.115), (0.115, -0.0105, -0.115), (0.115, -0.0105, 0.115), (-0.115, -0.0105, 0.115)],
+               "eye_glow")
+        e.build(root, loc=(x, -0.225, 1.86))
+
+    jaw = MB("Jaw")
+    # Hinged at the back of the mouth: a cash drawer with lower teeth.
+    jaw.box((0.78, 0.36, 0.09), (0, -0.14, -0.02), "brass", bevel=0.01)
+    jaw.box((0.8, 0.04, 0.05), (0, -0.33, -0.015), "chrome", bevel=0.006)
+    for i in range(9):
+        x = -0.3 + i * 0.075
+        jaw.box((0.055, 0.035, 0.06), (x, -0.3, 0.045), "ivory", bevel=0.006)
+    jaw.box((0.12, 0.02, 0.03), (0, -0.355, -0.02), "chrome")
+    jaw.build(root, loc=(0, -0.0, 1.45))
+
+    s = MB("Screen")
+    s.quad([(-0.35, -0.138, 2.115), (0.35, -0.138, 2.115), (0.35, -0.138, 2.505), (-0.35, -0.138, 2.505)], "screen_house",
+           subdiv=(6, 3), bulge=0.012, normal_push=(0, -1, 0))
+    s.build(root)
+    empty("MouthTarget", (0, -0.25, 1.53), parent=root)
+    empty("SpeechAnchor", (0, -0.3, 2.0), parent=root)
+
+
+def build_stool(root):
+    b = MB("Stool")
+    b.cyl(0.21, 0.07, (0, 0, 0.66), "vinyl_red", segs=12)
+    b.cyl(0.19, 0.03, (0, 0, 0.71), "vinyl_red", r2=0.16, segs=12)
+    b.cyl(0.17, 0.03, (0, 0, 0.615), "chrome", segs=12)
+    b.cyl(0.03, 0.56, (0, 0, 0.32), "chrome", segs=8)
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        b.tube([(0, 0, 0.56), (math.cos(a) * 0.28, math.sin(a) * 0.28, 0.01)], 0.014, "chrome", segs=5)
+        b.cyl(0.03, 0.02, (math.cos(a) * 0.28, math.sin(a) * 0.28, 0.01), "plastic_black", segs=6)
+    b.tube(ring(0, 0, 0.26, 0.17, 12), 0.01, "chrome", segs=5, closed=True)
+    b.build(root)
+
+
+def build_blackjack(root):
+    b = MB("TableBody")
+    # Half-round table: curved edge toward the player (-Y), dealer side flat at +Y.
+    R = 0.92
+    n = 14
+    outline = [(R * math.cos(math.pi + i * math.pi / n), 0.22 + R * math.sin(math.pi + i * math.pi / n)) for i in range(n + 1)]
+    b.poly_prism(outline, 0.76, 0.8, "wood_dark", cap_mat="felt_green", top_uv=(-R, -0.7, R, 0.22))
+    # Apron under the curve.
+    apron = [(x * 0.92, 0.22 + (y - 0.22) * 0.92) for x, y in outline]
+    b.poly_prism(apron, 0.62, 0.76, "wood_dark")
+    # Padded leather rail around the curve.
+    rail = [(x * 1.02, 0.22 + (y - 0.22) * 1.02, 0.805) for x, y in outline]
+    b.tube(rail, 0.045, "leather", segs=6)
+    # Pedestals.
+    for x in (-0.45, 0.45):
+        b.box((0.12, 0.3, 0.62), (x, -0.05, 0.31), "paint_black", bevel=0.01)
+        b.box((0.3, 0.45, 0.04), (x, -0.05, 0.02), "chrome", bevel=0.005)
+    # Chip tray, card shoe, discard holder.
+    b.box((0.54, 0.13, 0.03), (0, 0.13, 0.815), "chrome", bevel=0.004)
+    cols = ["plastic_red", "plastic_black", "plastic_white", "plastic_green", "plastic_yellow"]
+    for i, c in enumerate(cols):
+        for k in range(3 + (i % 3)):
+            b.cyl(0.022, 0.009, (-0.2 + i * 0.1, 0.13, 0.835 + k * 0.009), c, segs=8)
+    b.box((0.14, 0.22, 0.09), (0.6, 0.05, 0.845), "wood_dark", rot=(0, 0, 0.5), bevel=0.01)
+    b.box((0.12, 0.02, 0.06), (0.575, -0.04, 0.85), "plastic_black", rot=(0, 0, 0.5))
+    b.box((0.1, 0.14, 0.1), (-0.62, 0.05, 0.85), "glass_dark", rot=(0, 0, -0.5), bevel=0.006)
+    b.build(root)
+
+    # Hollis, the wooden automaton dealer.
+    d = MB("HollisBody")
+    d.cyl(0.17, 0.95, (0, 0.55, 0.47), "wood_dark", segs=10)
+    d.cyl(0.24, 0.05, (0, 0.55, 0.025), "brass", segs=10)
+    d.box((0.44, 0.26, 0.52), (0, 0.55, 1.21), "wood_light", bevel=0.03)
+    d.box((0.42, 0.04, 0.36), (0, 0.415, 1.17), "paint_red", bevel=0.01)  # vest
+    for z in (1.05, 1.13, 1.21):
+        d.cyl(0.012, 0.01, (0, 0.392, z), "brass", rot=(math.pi / 2, 0, 0), segs=6)
+    d.box((0.16, 0.03, 0.1), (0, 0.405, 1.42), "plastic_white")  # collar
+    d.box((0.06, 0.03, 0.05), (-0.045, 0.39, 1.41), "plastic_black", rot=(0, 0.4, 0))
+    d.box((0.06, 0.03, 0.05), (0.045, 0.39, 1.41), "plastic_black", rot=(0, -0.4, 0))
+    d.cyl(0.05, 0.08, (0, 0.55, 1.5), "wood_dark", segs=8)  # neck
+    for x in (-0.25, 0.25):
+        d.sphere(0.07, (x, 0.55, 1.4), "brass", segs=8, rings=4)
+    d.build(root)
+
+    h = MB("HollisHead")
+    h.box((0.25, 0.23, 0.27), (0, 0, 0.16), "wood_light", bevel=0.025)
+    h.quad([(-0.11, -0.1175, 0.04), (0.11, -0.1175, 0.04), (0.11, -0.1175, 0.27), (-0.11, -0.1175, 0.27)], "dealer_face")
+    # Green dealer's eyeshade + band.
+    h.box((0.27, 0.25, 0.04), (0, 0, 0.29), "plastic_green", bevel=0.005)
+    h.box((0.28, 0.14, 0.012), (0, -0.17, 0.27), "plastic_green", rot=(-0.3, 0, 0))
+    for x in (-0.135, 0.135):
+        h.cyl(0.025, 0.02, (x, 0, 0.15), "brass", rot=(0, math.pi / 2, 0), segs=6)
+    h.build(root, loc=(0, 0.55, 1.53))
+
+    for name, side in (("HollisArmL", -1), ("HollisArmR", 1)):
+        a = MB(name)
+        a.box((0.09, 0.09, 0.3), (0, 0, -0.15), "wood_light", bevel=0.015)
+        a.sphere(0.05, (0, 0, -0.31), "brass", segs=8, rings=4)
+        a.box((0.08, 0.28, 0.08), (0, -0.14, -0.34), "wood_light", bevel=0.015)
+        a.box((0.1, 0.1, 0.05), (0, -0.31, -0.34), "wood_light", bevel=0.015)
+        a.box((0.1, 0.02, 0.04), (0, -0.395, -0.33), "plastic_white")  # card between fingers
+        a.build(root, loc=(side * 0.27, 0.55, 1.4), rot=(0.25, 0, -side * 0.1))
+
+    sign = MB("OutOfOrder")
+    sign.quad([(-0.17, 0.375, 1.0), (0.17, 0.375, 1.0), (0.17, 0.375, 1.17), (-0.17, 0.375, 1.17)], "sign_out_of_order")
+    sign.tube([(-0.12, 0.38, 1.16), (0, 0.39, 1.38), (0.12, 0.38, 1.16)], 0.004, "black", segs=3)
+    sign.build(root)
+
+    m = MB("Marquee")
+    m.box((0.82, 0.08, 0.28), (0, 0.95, 1.9), "wood_dark", bevel=0.01)
+    m.quad([(-0.38, 0.905, 1.775), (0.38, 0.905, 1.775), (0.38, 0.905, 2.025), (-0.38, 0.905, 2.025)], "marquee_blackjack")
+    m.box((0.03, 0.03, 0.8), (-0.36, 0.97, 1.4), "chrome")
+    m.box((0.03, 0.03, 0.8), (0.36, 0.97, 1.4), "chrome")
+    m.build(root)
+
+
+def build_roulette(root):
+    b = MB("RouletteBody")
+    W, D = 1.7, 0.92
+    b.box((W, D, 0.08), (0, 0, 0.78), "wood_dark", bevel=0.012)
+    b.box((W - 0.12, D - 0.12, 0.08), (0, 0, 0.66), "paint_black", bevel=0.01)
+    # Layout felt on the right, wheel bowl on the left.
+    b.quad([(-0.22, -0.36, 0.822), (0.78, -0.36, 0.822), (0.78, 0.36, 0.822), (-0.22, 0.36, 0.822)], "roulette_layout")
+    b.tube([(-0.84, -0.44, 0.84), (0.84, -0.44, 0.84), (0.84, 0.44, 0.84), (-0.84, 0.44, 0.84)], 0.03, "leather",
+           segs=5, closed=True)
+    for x in (-0.72, 0.72):
+        for y in (-0.36, 0.36):
+            b.box((0.08, 0.08, 0.62), (x, y, 0.31), "paint_black", bevel=0.01)
+            b.cyl(0.06, 0.03, (x, y, 0.015), "brass", segs=8)
+    # Wheel bowl.
+    b.cyl(0.36, 0.1, (-0.5, 0, 0.87), "wood_dark", segs=16)
+    b.tube(ring(-0.5, 0, 0.925, 0.35, 16), 0.018, "chrome", segs=5, closed=True)
+    b.cyl(0.31, 0.02, (-0.5, 0, 0.9), "chrome", segs=16)
+    b.build(root)
+
+    wh = MB("Wheel")
+    wh.cyl(0.29, 0.03, (0, 0, 0), "wood_dark", segs=16)
+    pts = [(math.cos(i * 2 * math.pi / 16) * 0.285, math.sin(i * 2 * math.pi / 16) * 0.285) for i in range(16)]
+    wh.poly_prism(pts, 0.015, 0.018, "wood_dark", cap_mat="roulette_wheel", top_uv=(-0.29, -0.29, 0.29, 0.29))
+    wh.cyl(0.035, 0.08, (0, 0, 0.05), "brass", r2=0.012, segs=8)
+    for k in range(4):
+        a = k * math.pi / 2
+        wh.tube([(0, 0, 0.07), (math.cos(a) * 0.08, math.sin(a) * 0.08, 0.075)], 0.006, "brass", segs=4)
+        wh.sphere(0.012, (math.cos(a) * 0.085, math.sin(a) * 0.085, 0.075), "brass", segs=6, rings=3)
+    wh.build(root, loc=(-0.5, 0, 0.93))
+    ball = MB("Ball")
+    ball.sphere(0.014, (0, 0, 0), "plastic_white", segs=6, rings=4)
+    ball.build(root, loc=(-0.5 + 0.25, 0, 0.955))
+
+    sign = MB("OutOfOrder")
+    sign.quad([(-0.66, -0.1, 0.95), (-0.34, -0.1, 0.95), (-0.34, 0.0, 1.11), (-0.66, 0.0, 1.11)], "sign_out_of_order")
+    sign.build(root)
+
+    m = MB("Marquee")
+    m.box((0.06, 0.06, 1.2), (0.86, 0.4, 0.6 + 0.6), "chrome")
+    m.box((0.8, 0.08, 0.26), (0.5, 0.4, 1.9), "paint_black", bevel=0.01)
+    m.quad([(0.12, 0.355, 1.785), (0.88, 0.355, 1.785), (0.88, 0.355, 2.015), (0.12, 0.355, 2.015)], "marquee_roulette")
+    m.build(root)
+    empty("CameraTarget", (0.1, 0, 0.82), parent=root)
+
+
+def build_poker(root):
+    b = MB("PokerBody")
+    b.box((0.7, 0.6, 0.82), (0, 0, 0.44), "paint_green", bevel=0.012)
+    b.box((0.72, 0.62, 0.05), (0, 0, 0.025), "chrome", bevel=0.005)
+    b.box((0.74, 0.36, 0.06), (0, -0.16, 0.88), "paint_black", bevel=0.01)
+    b.box((0.76, 0.02, 0.07), (0, -0.335, 0.88), "chrome")
+    for i in range(5):
+        b.box((0.075, 0.05, 0.022), (-0.24 + i * 0.12, -0.25, 0.92), "plastic_yellow", bevel=0.006)
+    b.box((0.1, 0.06, 0.024), (0.0, -0.15, 0.92), "plastic_red", bevel=0.008)
+    # Slanted upper body: build as a prism along X.
+    prof = [(-0.3, 0.86), (0.3, 0.86), (0.3, 1.66), (-0.12, 1.66)]  # (y, z) profile
+    v0 = [b.bm.verts.new((-0.34, y, z)) for y, z in prof]
+    v1 = [b.bm.verts.new((0.34, y, z)) for y, z in prof]
+    faces = [b.bm.faces.new((v0[i], v0[(i + 1) % 4], v1[(i + 1) % 4], v1[i])) for i in range(4)]
+    faces += [b.bm.faces.new(list(reversed(v0))), b.bm.faces.new(v1)]
+    b._tag(faces, "paint_green")
+    # Screen on the slanted face (from (y=-0.3,z=0.86) to (y=-0.12,z=1.66)).
+    def slant(t, inset=0.0):
+        y = -0.3 + (0.18) * t
+        z = 0.86 + 0.8 * t
+        return y - inset, z
+    y0, z0 = slant(0.22, 0.012)
+    y1, z1 = slant(0.72, 0.012)
+    b.quad([(-0.32, y0 - 0.005, z0 - 0.02), (0.32, y0 - 0.005, z0 - 0.02), (0.32, y1 - 0.005, z1 + 0.02), (-0.32, y1 - 0.005, z1 + 0.02)],
+           "plastic_black")
+    sc = MB("Screen")
+    sc.quad([(-0.27, y0 - 0.008, z0), (0.27, y0 - 0.008, z0), (0.27, y1 - 0.008, z1), (-0.27, y1 - 0.008, z1)], "screen_poker",
+            subdiv=(4, 3), bulge=0.01, normal_push=(0, -0.97, 0.22))
+    sc.build(root)
+    # Topper marquee.
+    b.box((0.74, 0.34, 0.26), (0, 0.06, 1.8), "paint_green", bevel=0.012)
+    b.box((0.78, 0.38, 0.03), (0, 0.06, 1.945), "chrome", bevel=0.005)
+    b.build(root)
+    m = MB("Marquee")
+    m.quad([(-0.35, -0.112, 1.69), (0.35, -0.112, 1.69), (0.35, -0.112, 1.91), (-0.35, -0.112, 1.91)], "marquee_poker")
+    m.build(root)
+    sign = MB("OutOfOrder")
+    sign.quad([(-0.16, -0.36, 0.5), (0.16, -0.36, 0.5), (0.16, -0.36, 0.66), (-0.16, -0.36, 0.66)], "sign_out_of_order")
+    sign.build(root)
+
+
+def build_room(root):
+    H, R = ROOM_H, ROOM_HALF
+    f = MB("Floor")
+    f.quad([(-R, -R, 0), (R, -R, 0), (R, R, 0), (-R, R, 0)], "tile_floor", uvs=((0, 0), (0, 0), (2 * R / 0.6, 2 * R / 0.6), (0, 0)),
+           subdiv=(22, 22))
+    f.build(root)
+    colbox("FloorCol", (2 * R, 2 * R, 0.2), (0, 0, -0.1), root)
+
+    w = MB("Walls")
+    tile_top = 1.2
+    walls = [  # (bl, br, normal-facing-in) as corners on the floor, walking clockwise seen from above
+        ((-R, R), (R, R)),    # north wall, faces -Y
+        ((R, R), (R, -R)),    # east wall, faces -X
+        ((R, -R), (-R, -R)),  # south wall, faces +Y
+        ((-R, -R), (-R, R)),  # west wall, faces +X
+    ]
+    for (ax, ay), (bx, by) in walls:
+        length = math.hypot(bx - ax, by - ay)
+        nx = int(length / 0.25)
+        w.quad([(ax, ay, 0), (bx, by, 0), (bx, by, tile_top), (ax, ay, tile_top)], "tile_wall",
+               uvs=((0, 0), (0, 0), (length / 0.6, tile_top / 0.6), (0, 0)), subdiv=(nx, 5))
+        w.quad([(ax, ay, tile_top), (bx, by, tile_top), (bx, by, H), (ax, ay, H)], "plaster",
+               uvs=((0, tile_top / 0.8), (0, 0), (length / 0.8, H / 0.8), (0, 0)), subdiv=(nx, 6))
+    w.build(root)
+    # Fix wall quads' UV origin: quad() interpolates uvs[0] -> uvs[2]; that is what we want.
+
+    trim = MB("WallTrim")
+    for (ax, ay), (bx, by) in walls:
+        cx, cy = (ax + bx) / 2, (ay + by) / 2
+        horizontal = abs(by - ay) < 0.01
+        size = (2 * R, 0.05, 0.05) if horizontal else (0.05, 2 * R, 0.05)
+        inset = Vector((-cx, -cy, 0)).normalized() * 0.02
+        trim.box(size, (cx + inset.x, cy + inset.y, tile_top + 0.02), "tile_wall")
+        size_b = (2 * R, 0.04, 0.1) if horizontal else (0.04, 2 * R, 0.1)
+        trim.box(size_b, (cx + inset.x * 0.9, cy + inset.y * 0.9, 0.05), "metal_rust")
+    trim.build(root)
+
+    c = MB("Ceiling")
+    c.quad([(-R, R, H), (R, R, H), (R, -R, H), (-R, -R, H)], "concrete",
+           uvs=((0, 0), (0, 0), (2 * R / 0.8, 2 * R / 0.8), (0, 0)), subdiv=(11, 11))
+    c.build(root)
+
+    # Door on the south wall, east of the roulette table.
+    d = MB("Door")
+    dx = 1.55
+    d.box((1.1, 0.12, 0.1), (dx, -R + 0.05, 2.1), "metal_rust", bevel=0.01)
+    d.box((0.1, 0.12, 2.1), (dx - 0.5, -R + 0.05, 1.05), "metal_rust", bevel=0.01)
+    d.box((0.1, 0.12, 2.1), (dx + 0.5, -R + 0.05, 1.05), "metal_rust", bevel=0.01)
+    d.quad([(dx + 0.45, -R + 0.03, 0.0), (dx - 0.45, -R + 0.03, 0.0), (dx - 0.45, -R + 0.03, 2.05), (dx + 0.45, -R + 0.03, 2.05)],
+           "door_metal")
+    d.box((0.04, 0.08, 0.22), (dx - 0.33, -R + 0.08, 1.05), "chrome", bevel=0.008)
+    d.box((0.5, 0.06, 0.14), (dx, -R + 0.06, 2.25), "plastic_black", bevel=0.01)
+    d.build(root)
+    exit_sign = MB("ExitSign")
+    exit_sign.quad([(dx + 0.22, -R + 0.092, 2.19), (dx - 0.22, -R + 0.092, 2.19), (dx - 0.22, -R + 0.092, 2.31), (dx + 0.22, -R + 0.092, 2.31)],
+                   "sign_exit")
+    exit_sign.build(root)
+
+    # Pipes along the north and east ceiling edges, dropping down the NE corner.
+    p = MB("Pipes")
+    zp = H - 0.18
+    p.tube([(-R, R - 0.12, zp), (R - 0.12, R - 0.12, zp), (R - 0.12, -R, zp)], 0.055, "pipe", segs=8)
+    p.tube([(-R, R - 0.26, zp + 0.05), (R - 0.3, R - 0.26, zp + 0.05), (R - 0.3, R - 0.26, 0.0)], 0.04, "pipe", segs=6)
+    p.tube(ring(R - 0.3, R - 0.36, 1.25, 0.1, 10), 0.012, "plastic_red", segs=4, closed=True)
+    for k in range(4):
+        a = k * math.pi / 2
+        p.tube([(R - 0.3, R - 0.3, 1.25), (R - 0.3 + math.cos(a) * 0.1, R - 0.36, 1.25 + math.sin(a) * 0.1)], 0.008,
+               "plastic_red", segs=3)
+    p.cyl(0.03, 0.08, (R - 0.3, R - 0.32, 1.25), "chrome", rot=(math.pi / 2, 0, 0), segs=6)
+    for x in (-1.8, -0.6, 0.6, 1.8):
+        p.box((0.05, 0.3, 0.04), (x, R - 0.15, zp + 0.08), "metal_rust")
+        p.box((0.05, 0.04, 0.12), (x, R - 0.02, zp + 0.04), "metal_rust")
+    # Electrical box + conduit on the west wall.
+    p.box((0.08, 0.4, 0.5), (-R + 0.04, 0.9, 1.6), "metal_rust", bevel=0.01)
+    p.box((0.02, 0.3, 0.06), (-R + 0.09, 0.9, 1.78), "plastic_black")
+    p.tube([(-R + 0.05, 0.9, 1.85), (-R + 0.05, 0.9, H)], 0.02, "pipe", segs=5)
+    p.tube([(-R + 0.05, 1.0, 1.35), (-R + 0.05, 1.0, 0.6), (-R + 0.05, 1.6, 0.6)], 0.015, "pipe", segs=5)
+    p.build(root)
+
+    # Pneumatic tube dropping into a receiver beside The House (Stage 5 envelopes).
+    t = MB("TubeReceiver")
+    tx, ty = R - 0.14, 0.55
+    t.tube([(tx, ty, H), (tx, ty, 1.62)], 0.065, "brass", segs=8)
+    t.box((0.22, 0.3, 0.4), (tx - 0.02, ty, 1.42), "brass", bevel=0.015)
+    t.quad([(tx - 0.135, ty + 0.11, 1.28), (tx - 0.135, ty - 0.11, 1.28), (tx - 0.135, ty - 0.11, 1.56), (tx - 0.135, ty + 0.11, 1.56)],
+           "glass_dark")
+    t.box((0.24, 0.32, 0.03), (tx - 0.02, ty, 1.2), "chrome", bevel=0.005)
+    t.build(root)
+    empty("EnvelopeDrop", (tx - 0.2, ty, 1.25), parent=root)
+
+    # Fluorescent fixture hanging over the slot/poker side: one tube lit, one dead.
+    fl = MB("FluoroFixture")
+    fx, fy, fz = -0.7, 0.55, 2.45
+    fl.box((1.3, 0.28, 0.07), (fx, fy, fz), "metal_rust", bevel=0.01)
+    for x in (fx - 0.5, fx + 0.5):
+        fl.tube([(x, fy, fz + 0.03), (x, fy, H)], 0.006, "black", segs=3)
+    fl.cyl(0.022, 1.18, (fx, fy - 0.06, fz - 0.06), "glass_dark", rot=(0, math.pi / 2, 0), segs=6)
+    fl.build(root)
+    tube = MB("FluoroTube")
+    tube.cyl(0.024, 1.18, (0, 0, 0), "fluoro", rot=(0, math.pi / 2, 0), segs=6)
+    tube.build(root, loc=(fx, fy + 0.06, fz - 0.06))
+    empty("Light_Fluoro", (fx, fy, fz - 0.25), parent=root)
+
+    # Warm bulb on a cord, with an enamel shade.
+    bl = MB("BulbShade")
+    bx, by, bz = 0.9, -0.2, 2.02
+    bl.tube([(bx, by, H), (bx + 0.02, by, bz + 0.12)], 0.006, "black", segs=3)
+    bl.cyl(0.2, 0.12, (bx, by, bz + 0.05), "metal_rust", r2=0.04, segs=10, caps=False)
+    bl.cyl(0.03, 0.05, (bx, by, bz + 0.1), "chrome", segs=6)
+    bl.build(root)
+    bulb = MB("Bulb")
+    bulb.sphere(0.045, (0, 0, 0), "bulb", segs=8, rings=5, scale=(1, 1, 1.25))
+    bulb.build(root, loc=(bx, by, bz + 0.02))
+    empty("Light_Bulb", (bx, by, bz - 0.08), parent=root)
+
+    # Set dressing.
+    junk = MB("Junk")
+    for (x, y, z, s, a) in ((-2.3, -2.3, 0.3, 0.6, 0.1), (-2.3, -1.65, 0.25, 0.5, -0.15), (-2.25, -2.25, 0.85, 0.5, 0.35)):
+        junk.box((s, s, s), (x, y, z), "crate", rot=(0, 0, a), unit_uv=True)
+    junk.box((0.4, 0.3, 0.3), (-1.65, -2.4, 0.15), "cardboard", rot=(0, 0, 0.3))
+    junk.box((0.3, 0.3, 0.25), (-1.6, -2.35, 0.425), "cardboard", rot=(0, 0, -0.2))
+    # Bucket catching a drip.
+    junk.cyl(0.15, 0.3, (2.25, -1.25, 0.15), "metal_rust", r2=0.17, segs=10, caps=False)
+    junk.cyl(0.15, 0.01, (2.25, -1.25, 0.005), "metal_rust", segs=10)
+    junk.cyl(0.14, 0.01, (2.25, -1.25, 0.2), "black", segs=10)
+    junk.tube([(2.11, -1.25, 0.3), (2.25, -1.25, 0.42), (2.39, -1.25, 0.3)], 0.006, "chrome", segs=3)
+    # Floor drain.
+    junk.quad([(0.45, -0.75, 0.003), (0.75, -0.75, 0.003), (0.75, -0.45, 0.003), (0.45, -0.45, 0.003)], "grate")
+    # Poster on the west wall.
+    junk.quad([(-R + 0.01, -1.0, 1.35), (-R + 0.01, -0.5, 1.35), (-R + 0.01, -0.5, 2.02), (-R + 0.01, -1.0, 2.02)],
+              "poster_casino")
+    # A dead second stool knocked over in the corner.
+    junk.cyl(0.2, 0.07, (2.2, 2.25, 0.2), "vinyl_red", rot=(1.3, 0, 0.4), segs=10)
+    junk.tube([(2.15, 2.2, 0.2), (1.7, 2.0, 0.05)], 0.03, "chrome", segs=5)
+    junk.build(root)
+
+    empty("Chalk", (-1.0, R - 0.012, 1.62), rot=(math.pi / 2, 0, 0), parent=root)
+    empty("Drip", (2.25, -1.25, H - 0.01), parent=root)
+
+
+# --------------------------------------------------------------------------- pipeline
+
+def station_xform(bearing_deg, dist):
+    t = math.radians(bearing_deg)
+    return (dist * math.sin(t), dist * math.cos(t), 0.0), (0, 0, -t)
+
+
+def bake_ao():
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 64
+    sc.cycles.device = "CPU"
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("World")
+    sc.world.light_settings.distance = 0.55
+    sc.render.bake.target = "VERTEX_COLORS"
+    meshes = [o for o in sc.objects if o.type == "MESH" and not o.name.endswith("colonly")]
+    for o in meshes:
+        me = o.data
+        if "Col" not in me.color_attributes:
+            me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+        me.color_attributes.active_color = me.color_attributes["Col"]
+    # Hide collision helpers from the bake so they don't occlude.
+    for o in sc.objects:
+        if o.name.endswith("colonly"):
+            o.hide_render = True
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.bake(type="AO")
+    # Emissive / screen surfaces stay fully lit.
+    glow = ("screen_", "marquee_", "fluoro", "bulb", "eye_glow", "beacon", "sign_exit")
+    for o in meshes:
+        me = o.data
+        col = me.color_attributes["Col"]
+        for poly in me.polygons:
+            mname = me.materials[poly.material_index].name if me.materials else ""
+            if mname.startswith(glow):
+                for li in poly.loop_indices:
+                    col.data[li].color = (1, 1, 1, 1)
+
+
+def export(root, filename):
+    bpy.ops.object.select_all(action="DESELECT")
+    # Move the group to the origin for export, then restore.
+    loc, rot = root.location.copy(), root.rotation_euler.copy()
+    root.location = (0, 0, 0)
+    root.rotation_euler = (0, 0, 0)
+    root.select_set(True)
+    for c in root.children_recursive:
+        c.select_set(True)
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, filename), export_format="GLB", use_selection=True,
+                              export_vertex_color="ACTIVE", export_apply=True, export_yup=True,
+                              export_materials="EXPORT", export_image_format="NONE", export_extras=False,
+                              export_animations=False)
+    root.location, root.rotation_euler = loc, rot
+    bpy.context.view_layer.update()
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    os.makedirs(OUT, exist_ok=True)
+
+    room = empty("Room")
+    build_room(room)
+    stool = empty("StoolRoot", parent=room)
+    build_stool(stool)
+
+    groups = {}
+    builders = {"Slots": build_slots, "House": build_house, "Blackjack": build_blackjack,
+                "Roulette": build_roulette, "Poker": build_poker}
+    for name, bearing, dist in STATIONS:
+        loc, rot = station_xform(bearing, dist)
+        empty("Anchor_" + name, loc, rot, parent=room)
+        g = empty(name, loc, rot)
+        builders[name](g)
+        groups[name] = g
+
+    bake_ao()
+
+    export(room, "room.glb")
+    files = {"Slots": "slots.glb", "House": "house.glb", "Blackjack": "blackjack.glb", "Roulette": "roulette.glb",
+             "Poker": "poker.glb"}
+    for name, g in groups.items():
+        export(g, files[name])
+
+    # The coin is tiny and free-floating: build and export it on its own.
+    bpy.ops.object.select_all(action="DESELECT")
+    coin_root = empty("Coin")
+    c = MB("CoinMesh")
+    octo = [(math.cos(i * math.pi / 4 + math.pi / 8) * 0.02, math.sin(i * math.pi / 4 + math.pi / 8) * 0.02) for i in range(8)]
+    c.poly_prism(octo, -0.0025, 0.0025, "brass", cap_mat="coin", top_uv=(-0.02, -0.02, 0.02, 0.02), bot_uv=True)
+    c.build(coin_root)
+    export(coin_root, "coin.glb")
+    tris = sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH")
+    print("exported to", OUT, "faces:", tris)
+
+
+if __name__ == "__main__":
+    main()

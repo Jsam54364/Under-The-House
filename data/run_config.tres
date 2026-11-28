@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RunConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/run_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+starting_coins = 20
+starting_tickets = 0
+plays_per_round = 7
+rounds_per_deadline = 3
+targets = Array[int]([15, 40, 100, 250, 700, 2000, 6000, 20000, 80000, 350000])
+endless_growth = 4.0
+interest_rate = 0.1
+tickets_per_round = 1
+tickets_per_deadline = 3
+early_pay_tickets_per_round = 2
+charity_coins = 3
+charity_debt_mult = 2.0

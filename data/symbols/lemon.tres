@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SymbolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"lemon"
+display_name = "Lemon"
+value = 1
+weight = 22.0
+atlas_index = 0
+color = Color(1, 0.86, 0.2, 1)
+cursed = false
+description = "Sour and everywhere."

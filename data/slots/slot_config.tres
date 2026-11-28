@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="SlotConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/slot_config.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/resources/pattern_data.gd" id="3"]
+[ext_resource type="Resource" path="res://data/symbols/lemon.tres" id="s0"]
+[ext_resource type="Resource" path="res://data/symbols/cherry.tres" id="s1"]
+[ext_resource type="Resource" path="res://data/symbols/bell.tres" id="s2"]
+[ext_resource type="Resource" path="res://data/symbols/horseshoe.tres" id="s3"]
+[ext_resource type="Resource" path="res://data/symbols/diamond.tres" id="s4"]
+[ext_resource type="Resource" path="res://data/symbols/seven.tres" id="s5"]
+[ext_resource type="Resource" path="res://data/symbols/eye.tres" id="s6"]
+[ext_resource type="Resource" path="res://data/patterns/row3.tres" id="p0"]
+[ext_resource type="Resource" path="res://data/patterns/row4.tres" id="p1"]
+[ext_resource type="Resource" path="res://data/patterns/row5.tres" id="p2"]
+[ext_resource type="Resource" path="res://data/patterns/column.tres" id="p3"]
+[ext_resource type="Resource" path="res://data/patterns/diag_down.tres" id="p4"]
+[ext_resource type="Resource" path="res://data/patterns/diag_up.tres" id="p5"]
+[ext_resource type="Resource" path="res://data/patterns/zig.tres" id="p6"]
+[ext_resource type="Resource" path="res://data/patterns/zag.tres" id="p7"]
+[ext_resource type="Resource" path="res://data/patterns/jackpot.tres" id="p8"]
+
+[resource]
+script = ExtResource("1")
+columns = 5
+rows = 3
+symbols = Array[ExtResource("2")]([ExtResource("s0"), ExtResource("s1"), ExtResource("s2"), ExtResource("s3"), ExtResource("s4"), ExtResource("s5"), ExtResource("s6")])
+patterns = Array[ExtResource("3")]([ExtResource("p0"), ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7"), ExtResource("p8")])
+void_count = 3

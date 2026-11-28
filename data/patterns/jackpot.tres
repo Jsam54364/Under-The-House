@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="PatternData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/pattern_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"jackpot"
+display_name = "JACKPOT"
+shape = Array[Vector2i]([])
+multiplier = 10.0
+full_grid = true
+exclusive = false

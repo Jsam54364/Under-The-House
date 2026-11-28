@@ -1,0 +1,105 @@
+"""Writes the starter .tres data (symbols, patterns, slot config, run config).
+Hand-editing the .tres files in Godot later is fine; this is only the first draft."""
+import os
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+SYMBOLS = [  # id, name, value, weight, atlas, color, cursed, description
+    ("lemon", "Lemon", 1, 22, 0, "Color(1, 0.86, 0.2, 1)", False, "Sour and everywhere."),
+    ("cherry", "Cherry", 2, 22, 1, "Color(0.95, 0.2, 0.2, 1)", False, "Two on a stem. Always two."),
+    ("bell", "Bell", 2, 16, 2, "Color(1, 0.75, 0.25, 1)", False, "It rang for someone else."),
+    ("horseshoe", "Horseshoe", 3, 13, 3, "Color(0.7, 0.72, 0.78, 1)", False, "Nailed upside down. Luck drains out."),
+    ("diamond", "Diamond", 5, 10, 4, "Color(0.45, 0.9, 1, 1)", False, "Glass, probably."),
+    ("seven", "Seven", 8, 6, 5, "Color(1, 0.3, 0.25, 1)", False, "The House's favourite number."),
+    ("eye", "The Eye", 0, 6, 6, "Color(0.75, 0.3, 0.95, 1)", True, "Cursed. Three of them and the spin is void."),
+]
+PATTERNS = [  # id, name, shape, mult, full_grid, exclusive
+    ("row3", "THREE IN A ROW", [(0, 0), (1, 0), (2, 0)], 1.0, False, True),
+    ("row4", "FOUR IN A ROW", [(0, 0), (1, 0), (2, 0), (3, 0)], 2.0, False, True),
+    ("row5", "FULL ROW", [(i, 0) for i in range(5)], 4.0, False, True),
+    ("column", "COLUMN", [(0, 0), (0, 1), (0, 2)], 1.5, False, True),
+    ("diag_down", "DIAGONAL", [(0, 0), (1, 1), (2, 2)], 1.5, False, True),
+    ("diag_up", "DIAGONAL", [(0, 2), (1, 1), (2, 0)], 1.5, False, True),
+    ("zig", "ZIG", [(0, 0), (1, 1), (2, 2), (3, 1), (4, 0)], 5.0, False, True),
+    ("zag", "ZAG", [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)], 5.0, False, True),
+    ("jackpot", "JACKPOT", [], 10.0, True, False),
+]
+
+def w(path, text):
+    p = os.path.join(ROOT, path)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w").write(text)
+
+for sid, name, val, wt, atlas, col, cursed, desc in SYMBOLS:
+    w(f"data/symbols/{sid}.tres", f'''[gd_resource type="Resource" script_class="SymbolData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"{sid}"
+display_name = "{name}"
+value = {val}
+weight = {float(wt)}
+atlas_index = {atlas}
+color = {col}
+cursed = {"true" if cursed else "false"}
+description = "{desc}"
+''')
+
+for pid, name, shape, mult, full, excl in PATTERNS:
+    sh = ", ".join(f"Vector2i({x}, {y})" for x, y in shape)
+    w(f"data/patterns/{pid}.tres", f'''[gd_resource type="Resource" script_class="PatternData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/pattern_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"{pid}"
+display_name = "{name}"
+shape = Array[Vector2i]([{sh}])
+multiplier = {float(mult)}
+full_grid = {"true" if full else "false"}
+exclusive = {"true" if excl else "false"}
+''')
+
+ext = ['[ext_resource type="Script" path="res://scripts/resources/slot_config.gd" id="1"]',
+       '[ext_resource type="Script" path="res://scripts/resources/symbol_data.gd" id="2"]',
+       '[ext_resource type="Script" path="res://scripts/resources/pattern_data.gd" id="3"]']
+sym_ids, pat_ids = [], []
+for i, s in enumerate(SYMBOLS):
+    ext.append(f'[ext_resource type="Resource" path="res://data/symbols/{s[0]}.tres" id="s{i}"]')
+    sym_ids.append(f'ExtResource("s{i}")')
+for i, p in enumerate(PATTERNS):
+    ext.append(f'[ext_resource type="Resource" path="res://data/patterns/{p[0]}.tres" id="p{i}"]')
+    pat_ids.append(f'ExtResource("p{i}")')
+w("data/slots/slot_config.tres", '[gd_resource type="Resource" script_class="SlotConfig" format=3]\n\n' + "\n".join(ext) + f'''
+
+[resource]
+script = ExtResource("1")
+columns = 5
+rows = 3
+symbols = Array[ExtResource("2")]([{", ".join(sym_ids)}])
+patterns = Array[ExtResource("3")]([{", ".join(pat_ids)}])
+void_count = 3
+''')
+
+w("data/run_config.tres", '''[gd_resource type="Resource" script_class="RunConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/run_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+starting_coins = 20
+starting_tickets = 0
+plays_per_round = 7
+rounds_per_deadline = 3
+targets = Array[int]([15, 40, 100, 250, 700, 2000, 6000, 20000, 80000, 350000])
+endless_growth = 4.0
+interest_rate = 0.1
+tickets_per_round = 1
+tickets_per_deadline = 3
+early_pay_tickets_per_round = 2
+charity_coins = 3
+charity_debt_mult = 2.0
+''')
+print("data written")
