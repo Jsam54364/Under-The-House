@@ -180,6 +180,8 @@ STEEL = [(26, 30, 34), (38, 44, 50), (52, 60, 66), (68, 76, 82), (86, 94, 98)]
 RUST = [(36, 18, 10), (60, 30, 14), (88, 46, 20), (116, 66, 28), (142, 88, 40)]
 RED_PAINT = [(42, 10, 10), (68, 16, 14), (96, 24, 19), (124, 34, 26), (148, 50, 36)]
 GREEN_PAINT = [(12, 30, 22), (18, 46, 32), (26, 62, 42), (36, 80, 54), (50, 98, 66)]
+TEAL_PAINT = [(8, 28, 30), (12, 44, 46), (18, 62, 62), (28, 84, 80), (44, 106, 98)]
+VELVET = [(22, 4, 8), (38, 8, 14), (58, 12, 22), (80, 20, 32), (104, 32, 44)]
 BLACK_PAINT = [(14, 13, 13), (22, 21, 20), (32, 30, 28), (44, 41, 38), (58, 54, 49)]
 CHROME = [(46, 48, 52), (72, 75, 80), (102, 106, 110), (134, 138, 140), (166, 168, 168), (196, 196, 192)]
 BRASS = [(36, 25, 9), (62, 44, 16), (94, 70, 27), (128, 98, 40), (162, 128, 58), (192, 160, 86)]
@@ -346,6 +348,25 @@ def felt():
     burns = (fbm(w, h, 8, 8, 74) > 0.72)
     rgb = mix(rgb, np.full((h, w, 3), (8, 8, 6), float), burns)
     save("felt_green", rgb)
+
+
+def velvet():
+    w = h = 32
+    v = fbm(w, h, 4, 4, 81, 3) * 0.45 + white(w, h, 82) * 0.4
+    y, x = np.mgrid[0:h, 0:w]
+    v += 0.12 * np.sin(x * 0.9 + y * 0.2)  # crushed nap
+    save("velvet", ramp(stretch(v, 0.1, 0.95), VELVET))
+
+
+def price_card():
+    """Little black price plate the shop's Label3D numbers sit on."""
+    w, h = 32, 16
+    v = 0.3 + (white(w, h, 91) - 0.5) * 0.15
+    y, x = np.mgrid[0:h, 0:w]
+    rgb = ramp(stretch(v, 0.0, 1.0), [(10, 10, 12), (18, 18, 22), (26, 26, 30)])
+    edge = (x == 0) | (x == w - 1) | (y == 0) | (y == h - 1)
+    rgb = mix(rgb, np.full((h, w, 3), (150, 120, 60), float), edge)
+    save("price_card", rgb)
 
 
 def leather(name, colors, seed):
@@ -959,6 +980,28 @@ def big_button(name, base, icon, label, ink=(255, 240, 200), label_col=None):
         m = (r > 7) & (r < 13) & (a > -2.6)
         for i in range(6):
             m[8 + i - 6 + 6, 20 + i:24 + i] |= True
+    elif icon in ("full", "short"):
+        # A row of reel windows: many for FULL, few for SHORT.
+        n = 7 if icon == "full" else 3
+        bw, gap = 5, 2
+        total = n * bw + (n - 1) * gap
+        x0 = cx - total // 2
+        for i in range(n):
+            m[12:32, x0 + i * (bw + gap):x0 + i * (bw + gap) + bw] = True
+            m[14:30, x0 + i * (bw + gap) + 1:x0 + i * (bw + gap) + bw - 1] = False
+            m[20:23, x0 + i * (bw + gap) + 1:x0 + i * (bw + gap) + bw - 1] = True
+    elif icon == "ticket":
+        tk = (x >= 14) & (x <= 49) & (y >= 12) & (y <= 33)
+        notch = (np.sqrt((x - 14) ** 2 + (y - 22.5) ** 2) < 4) | (np.sqrt((x - 49) ** 2 + (y - 22.5) ** 2) < 4)
+        perf = (x == 39) & (y % 3 == 0)
+        m = tk & ~notch & ~perf
+        m &= ~(text_mask(w, h, ["¤"], size=10, y=19, x=23) & tk)
+    elif icon == "dice":
+        for (ox, oy) in ((14, 10), (32, 16)):
+            sq = (x >= ox) & (x < ox + 18) & (y >= oy) & (y < oy + 18)
+            m |= sq
+            for (px, py) in ((ox + 4, oy + 4), (ox + 13, oy + 13), (ox + 8, oy + 8)):
+                m &= ~((x >= px) & (x < px + 2) & (y >= py) & (y < py + 2)) | ~sq
     elif icon == "max":
         for k in range(2):
             for i in range(8):
@@ -1025,6 +1068,7 @@ def main():
     marquee("marquee_roulette", ["WHEEL OF", "RUIN"], (60, 12, 40), (255, 120, 90), (255, 200, 170), seed=3)
     marquee("marquee_poker", ["DRAW", "OR DIE"], (14, 30, 60), (120, 230, 140), (200, 255, 200), seed=4)
     cardboard_sign("sign_out_of_order", ["OUT OF", "ORDER"])
+    cardboard_sign("sign_no_refunds", ["NO", "REFUNDS"])
     brass_plate("plate_house", "THE HOUSE")
     brass_plate("plate_end", "END ROUND")
     poster()
@@ -1051,6 +1095,14 @@ def main():
     paint_can()
     cloth()
     big_button("btn_spin", (190, 30, 24), "spin", "SPIN")
+    big_button("btn_full", (200, 150, 30), "full", "FULL", ink=(30, 18, 8))
+    big_button("btn_short", (210, 90, 20), "short", "SHORT", ink=(30, 18, 8))
+    big_button("btn_buy", (200, 150, 30), "ticket", "BUY", ink=(30, 18, 8))
+    big_button("btn_reroll", (30, 110, 120), "dice", "REROLL", ink=(240, 250, 230), label_col=(230, 255, 250))
+    painted_metal("paint_teal", TEAL_PAINT, 350, rust_amount=0.5)
+    velvet()
+    price_card()
+    marquee("marquee_shop", ["CURIOS", "& CHARMS"], (12, 56, 58), (255, 214, 110), (220, 255, 240), seed=5)
     big_button("btn_bet_up", (200, 150, 30), "plus", "BET", ink=(30, 18, 8))
     big_button("btn_bet_down", (200, 150, 30), "minus", "BET", ink=(30, 18, 8))
     big_button("btn_max", (210, 90, 20), "max", "MAX")

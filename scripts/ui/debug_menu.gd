@@ -1,8 +1,7 @@
 class_name DebugMenu
 extends RefCounted
-## Debug tools: add coins/tickets/plays, bank the debt, skip a deadline, force slot
-## results, trigger the death scene, restart on a chosen seed. (Spawning charms comes
-## with the charm system in Stage 5.)
+## Debug tools: add coins/tickets/spins, bank the debt, skip a deadline, force slot
+## results, give charms, restock the shop, trigger the death scene, restart on a seed.
 
 
 static func open(parent: Node, main: Node) -> Control:
@@ -23,7 +22,8 @@ static func open(parent: Node, main: Node) -> Control:
 		["+100¢", func(): GameState.add_coins(100)],
 		["+10K¢", func(): GameState.add_coins(10000)],
 		["+10 ¤", func(): GameState.add_tickets(10)],
-		["+1 PLAY", func():
+		["+1 SPIN", func():
+			GameState.needs_spins = false
 			GameState.plays_left += 1
 			GameState.plays_max = maxi(GameState.plays_max, GameState.plays_left)
 			EventBus.plays_changed.emit(GameState.plays_left, GameState.plays_max)],
@@ -48,7 +48,11 @@ static func open(parent: Node, main: Node) -> Control:
 			for p in main.slots.config.patterns:
 				GameState.mod_slot("pattern", String(p.id), 1.0)],
 		["EYES x2 CHANCE", func(): GameState.mod_slot("chance", "eye", 2.0)],
-		["CHARMS (STAGE 5)", Callable()],
+		["RANDOM CHARM", func():
+			var pool := CharmSystem.pool().filter(func(c): return not GameState.charms.has(c.id))
+			if not pool.is_empty():
+				GameState.add_charm(pool.pick_random().id)],
+		["RESTOCK CURIOS", func(): GameState.restock_shop()],
 	]
 	for it in items:
 		var cb: Callable = it[1]

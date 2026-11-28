@@ -4,11 +4,13 @@ extends RefCounted
 ## after run modifiers, rolling a weighted grid, and finding scoring patterns.
 ## grid[col][row] holds an index into config.symbols.
 ##
-## Run modifiers (GameState.slot_mods, changed by charms/shop later):
-##   value:   {symbol_id: +int}       added to a symbol's value
-##   chance:  {symbol_id: x float}    multiplies a symbol's weight
-##   pattern: {pattern_id: +float}    added to a pattern's multiplier
-##   luck:    float                   shifts weight toward rarer symbols, away from curses
+## Modifiers (CharmSystem.slot_mods(): the run's mods plus every charm):
+##   value:     {symbol_id: +int}     added to a symbol's value
+##   value_set: {symbol_id: int}      replaces a symbol's base value
+##   chance:    {symbol_id: x float}  multiplies a symbol's weight (0 = never lands)
+##   pattern:   {pattern_id: +float}  added to a pattern's multiplier
+##   luck:      float                 shifts weight toward rarer symbols, away from curses
+##   no_void:   bool                  cursed symbols never void the spin
 
 const RARITY := [
 	{"name": "COMMON", "min": 17.0, "color": Color(0.72, 0.7, 0.62)},
@@ -22,14 +24,16 @@ static var _placement_cache: Dictionary = {}
 
 
 static func empty_mods() -> Dictionary:
-	return {"value": {}, "chance": {}, "pattern": {}, "luck": 0.0}
+	return {"value": {}, "chance": {}, "pattern": {}, "luck": 0.0, "value_set": {}, "no_void": false}
 
 
 static func values(config: SlotConfig, mods: Dictionary) -> Array[float]:
 	var out: Array[float] = []
 	var add: Dictionary = mods.get("value", {})
+	var set_to: Dictionary = mods.get("value_set", {})
 	for s in config.symbols:
-		out.append(0.0 if s.cursed else float(s.value + int(add.get(String(s.id), 0))))
+		var base := int(set_to.get(String(s.id), s.value))
+		out.append(0.0 if s.cursed else float(base + int(add.get(String(s.id), 0))))
 	return out
 
 
@@ -138,7 +142,7 @@ static func placements(p: PatternData, cols: int, rows: int) -> Array:
 ## Returns {lines: [{pattern, cells, symbol, value, sym_value, mult}], cursed, voided}.
 ## `vals` (per symbol) and `mults` (per pattern id) default to the base data.
 ## Lines are sorted smallest value first so presentation builds to the biggest hit.
-static func evaluate(config: SlotConfig, grid: Array, vals: Array = [], mults: Dictionary = {}) -> Dictionary:
+static func evaluate(config: SlotConfig, grid: Array, vals: Array = [], mults: Dictionary = {}, no_void := false) -> Dictionary:
 	if vals.is_empty():
 		vals = values(config, {})
 	var cursed := 0
@@ -174,7 +178,7 @@ static func evaluate(config: SlotConfig, grid: Array, vals: Array = [], mults: D
 		if not hidden:
 			lines.append(m)
 	lines.sort_custom(func(a, b): return a["value"] < b["value"])
-	return {"lines": lines, "cursed": cursed, "voided": cursed >= config.void_count}
+	return {"lines": lines, "cursed": cursed, "voided": cursed >= config.void_count and not no_void}
 
 
 static func _is_subset(a: Array, b: Array) -> bool:
@@ -184,9 +188,9 @@ static func _is_subset(a: Array, b: Array) -> bool:
 	return true
 
 
-## Base payout for a bet before charms: sum of line values times the bet.
-static func base_for(result: Dictionary, bet: int) -> float:
+## Base payout before charms: the sum of line values.
+static func base_for(result: Dictionary) -> float:
 	var total := 0.0
 	for l in result["lines"]:
 		total += float(l["value"])
-	return total * bet
+	return total

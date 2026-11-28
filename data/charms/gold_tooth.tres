@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"gold_tooth"
+display_name = "GOLD TOOTH"
+description = "+4 TICKETS WHENEVER YOU PAY A DEADLINE."
+flavor = "THE HOUSE'S. YOU OWE IT BACK."
+rarity = 2
+price = 6
+atlas_index = 35
+params = {"deadline_tickets": 4}
+trigger = &""

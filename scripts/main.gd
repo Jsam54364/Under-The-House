@@ -2,15 +2,17 @@ extends Node
 ## Builds the game (retro render pipeline, room, machines, camera, overlay, menus) and
 ## runs the flow: title -> run -> rounds (summaries on The House's CRT) -> death/escape.
 ##
-## Input is diegetic: tap things in the room (lever, buttons, keys, crank, boards, door),
-## tap another machine to walk over to it, swipe left/right to turn, swipe down at the
-## slots to pull. The only on-screen button is the small menu button.
+## Input is diegetic: drag to look around the room, tap a machine to sit at it, then
+## tap its parts (buttons, lever, boards, charms, keys, crank). LEAVE (bottom left, or
+## the back button) stands you up again. Props (door, phone, TV, clock) work any time.
 
-const STATION_LABELS := {"Slots": "DEAD MAN'S REELS", "House": "THE HOUSE", "Blackjack": "HOLLIS DEALS 21",
-	"Roulette": "WHEEL OF RUIN", "Poker": "DRAW OR DIE"}
+const STATION_LABELS := {"Slots": "DEAD MAN'S REELS", "House": "THE HOUSE", "Shop": "CURIOS & CHARMS",
+	"Blackjack": "HOLLIS DEALS 21", "Roulette": "WHEEL OF RUIN", "Poker": "DRAW OR DIE"}
 const HINTS := {
-	"Slots": "TAP THE LEVER (OR SWIPE DOWN)  •  BUTTONS SET THE BET  •  TAP A BOARD TO READ IT",
-	"House": "KEYS: DEPOSIT ALL / HALF / PAY THE DEBT  •  CRANK: END THE ROUND",
+	"Free": "DRAG TO LOOK AROUND  •  TAP A MACHINE TO USE IT",
+	"Slots": "BUY SPINS: FULL OR SHORT  •  THEN SPIN  •  TAP A BOARD OR A CHARM TO READ IT",
+	"House": "DEPOSIT ALL / HALF  •  PAY THE DEBT  •  TURN THE CRANK TO END THE ROUND",
+	"Shop": "TAP A CHARM TO READ IT  •  PRESS ITS BUTTON TWICE TO BUY  •  REROLL FOR NEW STOCK",
 	"Blackjack": "OUT OF ORDER. HOLLIS IS STILL BEING WOUND UP.",
 	"Roulette": "OUT OF ORDER. THE WHEEL IS JAMMED.",
 	"Poker": "OUT OF ORDER. SOMEONE TOOK THE DECK.",
@@ -23,6 +25,7 @@ var hud: Hud
 var ui: CanvasLayer
 var slots: SlotMachine
 var house: TheHouse
+var shop: CurioShop
 var machines: Dictionary = {}
 
 var _title: TitleScreen
@@ -30,6 +33,8 @@ var _modal: Control
 var _sequence := false
 var _press_pos := Vector2.ZERO
 var _pressing := false
+var _dragged := false
+var _inspecting := false         # looking at one of your own charms up close
 var _dread_key := -1
 var _active_machine: GameMachine
 var _hinted: Dictionary = {}
@@ -49,7 +54,9 @@ func _ready() -> void:
 	room.place(DecorMachine.new("res://assets/models/blackjack.glb", "Blackjack"), "Blackjack")
 	room.place(DecorMachine.new("res://assets/models/roulette.glb", "Roulette"), "Roulette")
 	room.place(DecorMachine.new("res://assets/models/poker.glb", "Poker"), "Poker")
-	machines = {"Slots": slots, "House": house}
+	shop = CurioShop.new()
+	room.place(shop, "Shop")
+	machines = {"Slots": slots, "House": house, "Shop": shop}
 
 	cam = StationCamera.new()
 	view.world_root.add_child(cam)
@@ -60,6 +67,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.menu_pressed.connect(_open_settings)
+	hud.leave_pressed.connect(_leave)
+	hud.sell_pressed.connect(_sell)
 	ui = CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
@@ -67,9 +76,13 @@ func _ready() -> void:
 	slots.focus_requested.connect(func(on: bool) -> void: cam.set_focus(on))
 	slots.look_requested.connect(func(target: Node3D) -> void:
 		if cam.looking:
-			cam.stop_looking()
+			_stop_looking()
 		else:
 			cam.look_at_node(target))
+	slots.charm_tapped.connect(_inspect_owned)
+	shop.inspect_requested.connect(_inspect_shop)
+	shop.bought.connect(func(_id: StringName) -> void: hud.hide_card())
+	EventBus.play_busy_changed.connect(func(_b: bool) -> void: _update_leave())
 	house.end_round_requested.connect(_end_round)
 	house.pay_requested.connect(_pay_early)
 	EventBus.plays_changed.connect(func(_v, _m): _check_dread())
@@ -127,7 +140,11 @@ func _enter_run() -> void:
 	_hinted.clear()
 	room.set_chalk(GameState.deadline, GameState.round_i, GameState.rounds_per_deadline())
 	cam.set_override(null)
-	cam.go_to_name("Slots")
+	cam.leave(true)
+	cam.face("Slots")
+	_update_leave()
+	if int(SaveManager.meta.get("runs", 0)) < 3:
+		hud.show_hint(HINTS["Free"], 8.0)
 
 
 func _close_title() -> void:
@@ -154,9 +171,15 @@ func _on_station_changed(_i: int, station: String) -> void:
 		_active_machine.on_station_exit()
 	_active_machine = machines.get(station)
 	Interactable.current_station = station
+	_inspecting = false
+	hud.hide_card()
+	_update_leave()
 	if _active_machine:
 		_active_machine.on_station_enter()
-	AudioManager.play("blip", 0.7 + cam.index * 0.06, -12.0)
+	if station == "":
+		AudioManager.play("blip", 0.6, -14.0)
+		return
+	AudioManager.play("blip", 0.75 + maxi(cam.index, 0) * 0.06, -12.0)
 	if GameState.run_active:
 		hud.flash_station(STATION_LABELS.get(station, station))
 		# First few runs: explain what can be tapped here, once per station per run.
@@ -165,26 +188,76 @@ func _on_station_changed(_i: int, station: String) -> void:
 			hud.show_hint(HINTS.get(station, ""), 7.0)
 
 
-func _step_station(dir: int) -> void:
+## Sit down at a machine (from free look).
+func engage(station: String) -> void:
 	if _sequence or GameState.busy or not GameState.run_active:
 		return
-	if dir > 0:
-		cam.next()
+	cam.engage(station)
+
+
+func _leave() -> void:
+	if _sequence or GameState.busy or not cam.engaged():
+		return
+	cam.leave()
+
+
+func _update_leave() -> void:
+	hud.set_leave_visible(GameState.run_active and cam.engaged() and not GameState.busy and not _sequence)
+
+
+func _stop_looking() -> void:
+	cam.stop_looking()
+	if _inspecting:
+		_inspecting = false
+		hud.hide_card()
+
+
+## Tapped one of your own charms on the shelves: look at it, show its card and SELL.
+func _inspect_owned(id: StringName, node: Node3D) -> void:
+	var c := CharmSystem.get_charm(id)
+	if c == null or GameState.busy:
+		return
+	cam.look_at_node(node, 0.3 * node.global_basis.get_scale().x, CharmVisuals.CENTER + Vector3(-0.06, 0, 0))
+	_inspecting = true
+	hud.show_card(c, "owned", "left")
+	AudioManager.play("blip", 1.2, -8.0)
+
+
+## Picked a charm at CURIOS: show its card (and zoom if the charm itself was tapped).
+func _inspect_shop(id: StringName, node: Node3D, slot: int, zoom: bool) -> void:
+	var c := CharmSystem.get_charm(id)
+	if c == null:
+		return
+	var why := GameState.shop_block_reason(slot)
+	var note := "PRESS ITS BUTTON AGAIN TO BUY." if why == "" else why
+	if zoom and node:
+		cam.look_at_node(node, 0.3 * node.global_basis.get_scale().x, CharmVisuals.CENTER + Vector3(-0.06, 0, 0))
+		hud.show_card(c, "shop", "left", note)
 	else:
-		cam.prev()
+		hud.show_card(c, "shop", "right" if slot < 2 else "left", note)
 
 
-func _travel_to(station: String) -> void:
-	if _sequence or GameState.busy or not GameState.run_active:
+func _sell(id: StringName) -> void:
+	var c := CharmSystem.get_charm(id)
+	if c == null or GameState.busy:
 		return
-	cam.go_to_name(station)
+	var n := slots.shelf.node_for(id)
+	var got := GameState.sell_charm(id)
+	if got <= 0:
+		return
+	if n:
+		AudioManager.play("kaching", 0.8, -6.0)
+	hud.show_tooltip("SOLD %s  +%d ¤" % [c.display_name, got])
+	_stop_looking()
 
 
 func _on_back() -> void:
 	if _modal_open():
 		_close_modal()
 	elif cam.looking:
-		cam.stop_looking()
+		_stop_looking()
+	elif cam.engaged() and GameState.run_active:
+		_leave()
 	elif GameState.run_active:
 		_open_settings()
 
@@ -192,29 +265,35 @@ func _on_back() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _sequence or _modal_open() or is_instance_valid(_title) or not GameState.run_active:
 		return
+	var h := get_viewport().get_visible_rect().size.y
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_pressing = true
+			_dragged = false
 			_press_pos = event.position
 		elif _pressing:
 			_pressing = false
-			var d: Vector2 = event.position - _press_pos
-			var swipe := 70.0 * get_viewport().get_visible_rect().size.y / 720.0
-			if absf(d.x) > swipe and absf(d.x) > absf(d.y) * 1.3:
-				if cam.looking:
-					cam.stop_looking()
-				else:
-					_step_station(-1 if d.x > 0 else 1)
-			elif d.y > swipe and absf(d.y) > absf(d.x) * 1.3 and cam.station_name() == "Slots" and not cam.looking:
-				slots.do_action(&"pull")  # swipe down = pull the lever
-			elif d.length() < swipe * 0.5:
+			if not _dragged:
 				tap_at(event.position)
+	elif event is InputEventMouseMotion and _pressing:
+		# Drag to look around (or glance, while sitting at a machine).
+		if not _dragged and (event.position - _press_pos).length() > 14.0 * h / 540.0:
+			_dragged = true
+			cam.drag((event.position - _press_pos) / h)
+		elif _dragged:
+			cam.drag(event.relative / h)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_LEFT, KEY_A:
-				_step_station(-1)
+				cam.drag(Vector2(-0.2, 0))
 			KEY_RIGHT, KEY_D:
-				_step_station(1)
+				cam.drag(Vector2(0.2, 0))
+			KEY_UP, KEY_W:
+				cam.drag(Vector2(0, -0.1))
+			KEY_DOWN, KEY_S:
+				cam.drag(Vector2(0, 0.1))
+			KEY_ESCAPE, KEY_BACKSPACE:
+				_on_back()
 			KEY_SPACE, KEY_ENTER:
 				if cam.station_name() == "Slots":
 					slots.do_action(&"pull")
@@ -224,24 +303,39 @@ func _unhandled_input(event: InputEvent) -> void:
 func tap_at(screen_pos: Vector2) -> void:
 	var hits := pick(screen_pos)
 	if cam.looking:
-		# Any tap while reading a board steps back (tapping the board toggles it).
-		cam.stop_looking()
+		# Any tap while reading a board or a charm steps back (tapping it toggles).
+		_stop_looking()
 		return
-	# Controls of the station you're at win over anything else along the ray (a
-	# neighbour's box can poke into view); otherwise the nearest other machine or prop.
 	var here := cam.station_name()
+	if here != "":
+		# Sitting at a machine: its controls win over anything else along the ray (a
+		# neighbour's box can poke into view), then room props. Other machines wait
+		# until you LEAVE.
+		for it: Interactable in hits:
+			if not it.travel and it.station == here:
+				_activate(it)
+				return
+		for it: Interactable in hits:
+			if it.station == "":
+				_activate(it)
+				return
+		for it: Interactable in hits:
+			if it.station != here and machines.has(it.station):
+				hud.show_tooltip("◀ LEAVE FIRST")
+				return
+		return
+	# Free look: the nearest thing decides. Machines you can use sit you down; props and
+	# out-of-order cabinets just respond.
 	for it: Interactable in hits:
-		if not it.travel and it.station == here:
-			_activate(it)
-			return
-	for it: Interactable in hits:
-		if it.station == here:
-			continue
 		if it.station == "":
 			_activate(it)
 			return
-		_travel_to(it.station)
-		return
+		if machines.has(it.station):
+			engage(it.station)
+			return
+		if not it.travel:
+			_activate(it)
+			return
 
 
 func pick(screen_pos: Vector2) -> Array:
@@ -284,7 +378,7 @@ func _check_dread() -> void:
 	if not GameState.run_active:
 		return
 	var key := GameState.deadline * 10 + GameState.round_i
-	if GameState.round_i >= GameState.rounds_per_deadline() and GameState.shortfall() > 0 \
+	if GameState.round_i >= GameState.rounds_per_deadline() and GameState.shortfall() > 0 and not GameState.needs_spins \
 			and GameState.plays_left <= 2 and _dread_key != key:
 		_dread_key = key
 		AudioManager.dread_swell()
@@ -353,6 +447,7 @@ func _show_win() -> void:
 func _death_sequence(_res: Dictionary) -> void:
 	_sequence = true
 	_close_modal()
+	_update_leave()
 	hud.set_in_run(false)
 	cam.go_to_name("House")
 	AudioManager.stop_ambience(0.6)
@@ -480,7 +575,7 @@ func debug_skip_deadline() -> void:
 func debug_force_slots(kind: String) -> void:
 	slots.force_next = kind
 	_close_modal()
-	cam.go_to_name("Slots")
+	cam.engage("Slots")
 
 
 func debug_die() -> void:

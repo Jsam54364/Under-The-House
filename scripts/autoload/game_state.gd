@@ -1,7 +1,8 @@
 extends Node
-## The run: deadlines, rounds, plays, coins in hand, banked coins and tickets.
-## Coins in hand are what you bet with; only BANKED coins (deposited at The House)
-## count toward the debt. Interest is paid on banked coins at the end of each round.
+## The run: deadlines, rounds, spins, coins in hand, banked coins, tickets, charms and
+## the CURIOS stock. Each round starts by buying a spin package at the reels with coins
+## in hand. Only BANKED coins (deposited at The House) count toward the debt; interest
+## is paid on them at the end of each round. Tickets buy charms.
 
 enum Phase { TITLE, PLAYING, ROUND_SUMMARY, DEAD, WON }
 
@@ -17,13 +18,19 @@ var round_i := 1
 var coins := 0
 var banked := 0
 var tickets := 0
-var plays_left := 0
+var plays_left := 0          # spins left this round
 var plays_max := 0
+var needs_spins := false     # the round has started but no package is bought yet
 var endless := false
 var debt_extra := 0          # added to the current target by The House's "charity"
-var slot_bet := 1
-## Run-level slot modifiers (symbol value/chance, pattern multipliers, luck). See SlotLogic.
-var slot_mods: Dictionary = {"value": {}, "chance": {}, "pattern": {}, "luck": 0.0}
+## Run-level slot modifiers from outside the charms (the debug menu). See SlotLogic.
+var slot_mods: Dictionary = SlotLogic.empty_mods()
+## Owned charms in shelf order, and their saved counters (streaks, stacks).
+var charms: Array[StringName] = []
+var charm_state: Dictionary = {}
+## CURIOS stock: charm ids, &"" for a sold-out slot. Restocks every round.
+var shop_stock: Array[StringName] = []
+var shop_rerolls := 0
 var busy := false            # a play is resolving: block station changes, rounds ending, saves
 
 var stats := {}
@@ -76,24 +83,39 @@ func shortfall() -> int:
 	return maxi(0, target() - banked)
 
 
-## Valid bets for the slot machine given the coins in hand.
-func bet_options() -> Array[int]:
-	var out: Array[int] = []
-	for b in config.bet_ladder:
-		if b <= maxi(coins, 1):
-			out.append(b)
-	if out.is_empty():
-		out.append(1)
+## Coin price of a spin package ("full" / "short") at a deadline.
+func package_cost(kind: String, d := -1) -> int:
+	if d < 0:
+		d = deadline
+	var table: Array[int] = config.cost_full if kind == "full" else config.cost_short
+	var n := table.size()
+	if d <= n:
+		return table[d - 1]
+	return int(round(table[n - 1] * pow(config.endless_growth, d - n)))
+
+
+## The two packages on offer this round: [{kind, spins, cost, tickets, affordable}].
+func spin_offers() -> Array:
+	var t := CharmSystem.totals()
+	var out := []
+	for kind in ["full", "short"]:
+		var spins: int = (config.spins_full if kind == "full" else config.spins_short) + int(t["spins"])
+		var tix: int = (config.tickets_full if kind == "full" else config.tickets_short) + int(t["tickets_buy"])
+		var cost := package_cost(kind)
+		out.append({"kind": kind, "spins": spins, "cost": cost, "tickets": tix, "affordable": coins >= cost})
 	return out
 
 
-func clamp_bet(b: int) -> int:
-	var opts := bet_options()
-	var best := opts[0]
-	for o in opts:
-		if o <= b:
-			best = o
-	return best
+func interest_rate() -> float:
+	return config.interest_rate + float(CharmSystem.totals()["interest"])
+
+
+func reroll_cost() -> int:
+	return maxi(0, config.reroll_base + shop_rerolls - int(CharmSystem.totals()["reroll_discount"]))
+
+
+func rack_full() -> bool:
+	return charms.size() >= config.rack_size
 
 
 # ------------------------------------------------------------------ run flow
@@ -109,9 +131,13 @@ func new_run(seed_in: int) -> void:
 	coins = config.starting_coins
 	banked = 0
 	tickets = config.starting_tickets
-	slot_bet = 1
 	slot_mods = SlotLogic.empty_mods()
+	charms.clear()
+	charm_state.clear()
+	shop_stock.clear()
+	shop_rerolls = 0
 	EventBus.slot_mods_changed.emit()
+	EventBus.charms_changed.emit()
 	run_active = true
 	phase = Phase.PLAYING
 	EventBus.run_started.emit()
@@ -119,20 +145,50 @@ func new_run(seed_in: int) -> void:
 	begin_round()
 
 
-## Refill plays and announce the round. Autosaves.
+## Start a round: no spins until a package is bought, a fresh CURIOS stock. Autosaves.
 func begin_round() -> void:
-	plays_max = config.plays_per_round
-	plays_left = plays_max
+	plays_max = 0
+	plays_left = 0
+	needs_spins = true
 	phase = Phase.PLAYING
 	var charity := 0
-	if coins <= 0:
-		charity = config.charity_coins
+	var cheapest := package_cost("short")
+	if coins < cheapest:
+		charity = cheapest - coins
 		coins += charity
 		debt_extra += int(round(charity * config.charity_debt_mult))
+	shop_rerolls = 0
+	restock_shop()
 	_emit_all()
 	EventBus.round_started.emit(deadline, round_i)
 	if charity > 0:
 		EventBus.house_says.emit("BROKE? HAVE %d¢. ON YOUR TAB, DOUBLED." % charity, &"smug")
+	SaveManager.save_run()
+
+
+## Buy this round's spins. Returns the offer bought, or {} if it can't be.
+func buy_spins(kind: String) -> Dictionary:
+	if not needs_spins or busy or phase != Phase.PLAYING:
+		return {}
+	var offer: Dictionary = {}
+	for o in spin_offers():
+		if o["kind"] == kind:
+			offer = o
+	if offer.is_empty() or coins < int(offer["cost"]):
+		return {}
+	take_coins(int(offer["cost"]))
+	needs_spins = false
+	plays_max = int(offer["spins"])
+	plays_left = plays_max
+	add_tickets(int(offer["tickets"]))
+	EventBus.plays_changed.emit(plays_left, plays_max)
+	EventBus.spins_bought.emit(kind, plays_max, int(offer["tickets"]))
+	SaveManager.save_run()
+	return offer
+
+
+## A machine finished a play: autosave so a resumed run never replays the same spins.
+func play_done() -> void:
 	SaveManager.save_run()
 
 
@@ -197,13 +253,14 @@ func pay_early() -> Dictionary:
 func end_round() -> Dictionary:
 	var summary := {"deadline": deadline, "round": round_i, "interest": 0, "tickets": 0,
 		"deadline_due": false, "paid": false, "failed": false, "won": false}
-	var interest := int(floor(banked * config.interest_rate))
+	var interest := int(floor(banked * interest_rate()))
 	if interest > 0:
 		banked += interest
 		stats["interest"] += interest
 		EventBus.banked_changed.emit(banked, interest)
 	summary["interest"] = interest
-	add_tickets(config.tickets_per_round)
+	if config.tickets_per_round > 0:
+		add_tickets(config.tickets_per_round)
 	summary["tickets"] = config.tickets_per_round
 	EventBus.on_round_end.emit(summary)
 	if round_i >= config.rounds_per_deadline:
@@ -226,6 +283,7 @@ func _settle_deadline(bonus_tickets: int, skipped: int) -> Dictionary:
 	stats["deadlines_paid"] += 1
 	EventBus.banked_changed.emit(banked, -paid_amount)
 	EventBus.on_deadline_paid.emit(deadline, paid_amount)
+	bonus_tickets += int(CharmSystem.totals()["deadline_tickets"])
 	add_tickets(bonus_tickets)
 	var res := {"paid": true, "paid_amount": paid_amount, "bonus_tickets": bonus_tickets, "skipped": skipped,
 		"paid_deadline": deadline}
@@ -290,7 +348,101 @@ func summary_stats() -> Dictionary:
 	return s
 
 
-## Adjust a slot modifier (charms, shop and the debug menu use this).
+# ------------------------------------------------------------------ charms & curios
+
+func add_charm(id: StringName) -> bool:
+	if rack_full() or charms.has(id) or CharmSystem.get_charm(id) == null:
+		return false
+	charms.append(id)
+	EventBus.charms_changed.emit()
+	EventBus.slot_mods_changed.emit()
+	return true
+
+
+func remove_charm(id: StringName) -> void:
+	if not charms.has(id):
+		return
+	charms.erase(id)
+	charm_state.erase(String(id))
+	EventBus.charms_changed.emit()
+	EventBus.slot_mods_changed.emit()
+
+
+func sell_charm(id: StringName) -> int:
+	var c := CharmSystem.get_charm(id)
+	if c == null or not charms.has(id) or busy:
+		return 0
+	remove_charm(id)
+	add_tickets(c.sell_price())
+	SaveManager.save_run()
+	return c.sell_price()
+
+
+## Why a stock slot can't be bought right now ("" if it can).
+func shop_block_reason(slot: int) -> String:
+	if slot < 0 or slot >= shop_stock.size() or shop_stock[slot] == &"":
+		return "SOLD OUT"
+	var c := CharmSystem.get_charm(shop_stock[slot])
+	if rack_full():
+		return "YOUR SHELVES ARE FULL. SELL A CHARM AT THE REELS."
+	if tickets < CharmSystem.price_of(c):
+		return "NOT ENOUGH TICKETS (%d ¤)" % CharmSystem.price_of(c)
+	return ""
+
+
+func shop_buy(slot: int) -> CharmData:
+	if shop_block_reason(slot) != "" or busy:
+		return null
+	var c := CharmSystem.get_charm(shop_stock[slot])
+	tickets -= CharmSystem.price_of(c)
+	EventBus.tickets_changed.emit(tickets, -CharmSystem.price_of(c))
+	shop_stock[slot] = &""
+	add_charm(c.id)
+	EventBus.shop_changed.emit()
+	SaveManager.save_run()
+	return c
+
+
+func shop_reroll() -> bool:
+	var cost := reroll_cost()
+	if tickets < cost or busy:
+		return false
+	tickets -= cost
+	EventBus.tickets_changed.emit(tickets, -cost)
+	shop_rerolls += 1
+	restock_shop()
+	EventBus.on_shop_reroll.emit()
+	SaveManager.save_run()
+	return true
+
+
+## Fill every shop slot with a charm you don't own, rarer ones more likely later on.
+func restock_shop() -> void:
+	var rng := RNG.stream("shop")
+	shop_stock.clear()
+	var taken: Array[StringName] = charms.duplicate()
+	for i in config.shop_slots:
+		var weights: Array[float] = []
+		for r in 4:
+			weights.append(maxf(0.0, config.rarity_weights[r] + config.rarity_growth[r] * (deadline - 1)))
+		var rarity := RNG.weighted_index("shop", weights)
+		var pick: StringName = &""
+		# Try the rolled rarity first, then anything left.
+		for attempt in 2:
+			var cands: Array[StringName] = []
+			for c in CharmSystem.pool():
+				if not taken.has(c.id) and (attempt == 1 or c.rarity == rarity):
+					cands.append(c.id)
+			if not cands.is_empty():
+				pick = cands[rng.randi_range(0, cands.size() - 1)]
+				break
+		shop_stock.append(pick)
+		if pick != &"":
+			taken.append(pick)
+	EventBus.shop_changed.emit()
+
+
+## Adjust a slot modifier (the debug menu uses this; charms add theirs on top).
 func mod_slot(kind: String, id: String, amount: float) -> void:
 	if kind == "luck":
 		slot_mods["luck"] = float(slot_mods.get("luck", 0.0)) + amount
@@ -311,22 +463,26 @@ func _emit_all() -> void:
 	EventBus.banked_changed.emit(banked, 0)
 	EventBus.tickets_changed.emit(tickets, 0)
 	EventBus.plays_changed.emit(plays_left, plays_max)
+	EventBus.charms_changed.emit()
+	EventBus.shop_changed.emit()
 
 
 # ------------------------------------------------------------------ save / load
 
 func to_dict() -> Dictionary:
 	return {
-		"version": 1, "seed": str(seed_value), "deadline": deadline, "round": round_i,
+		"version": 2, "seed": str(seed_value), "deadline": deadline, "round": round_i,
 		"coins": str(coins), "banked": str(banked), "tickets": tickets,
-		"plays_left": plays_left, "plays_max": plays_max, "endless": endless,
-		"debt_extra": str(debt_extra), "slot_bet": slot_bet, "stats": stats, "rng": RNG.get_state(),
-		"slot_mods": slot_mods,
+		"plays_left": plays_left, "plays_max": plays_max, "needs_spins": needs_spins, "endless": endless,
+		"debt_extra": str(debt_extra), "stats": stats.duplicate(), "rng": RNG.get_state(),
+		"slot_mods": slot_mods.duplicate(true), "charms": charms.map(func(c): return String(c)),
+		"charm_state": charm_state.duplicate(true),
+		"shop_stock": shop_stock.map(func(c): return String(c)), "shop_rerolls": shop_rerolls,
 	}
 
 
 func from_dict(d: Dictionary) -> bool:
-	if int(d.get("version", 0)) != 1:
+	if int(d.get("version", 0)) != 2:
 		return false
 	seed_value = int(str(d["seed"]))
 	deadline = int(d["deadline"])
@@ -334,11 +490,20 @@ func from_dict(d: Dictionary) -> bool:
 	coins = int(str(d["coins"]))
 	banked = int(str(d["banked"]))
 	tickets = int(d["tickets"])
-	plays_max = int(d.get("plays_max", config.plays_per_round))
+	plays_max = int(d.get("plays_max", 0))
 	plays_left = int(d.get("plays_left", plays_max))
+	needs_spins = bool(d.get("needs_spins", plays_max == 0))
 	endless = bool(d.get("endless", false))
 	debt_extra = int(str(d.get("debt_extra", "0")))
-	slot_bet = int(d.get("slot_bet", 1))
+	charms.clear()
+	for c in d.get("charms", []):
+		if CharmSystem.get_charm(StringName(c)) != null:
+			charms.append(StringName(c))
+	charm_state = (d.get("charm_state", {}) as Dictionary).duplicate(true)
+	shop_stock.clear()
+	for c in d.get("shop_stock", []):
+		shop_stock.append(StringName(c))
+	shop_rerolls = int(d.get("shop_rerolls", 0))
 	slot_mods = SlotLogic.empty_mods()
 	var sm: Dictionary = d.get("slot_mods", {})
 	for k in ["value", "chance", "pattern"]:
@@ -347,6 +512,7 @@ func from_dict(d: Dictionary) -> bool:
 			slot_mods[k][id] = src[id]
 	slot_mods["luck"] = float(sm.get("luck", 0.0))
 	EventBus.slot_mods_changed.emit()
+	EventBus.charms_changed.emit()
 	_reset_stats()
 	var st: Dictionary = d.get("stats", {})
 	for k in st:

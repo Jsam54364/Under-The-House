@@ -35,5 +35,11 @@ signal house_says(text: String, mood: StringName)
 signal big_win(amount: int, ratio: float)
 signal play_busy_changed(busy: bool)
 signal slot_mods_changed()
+## Charms bought, sold or broken (the shelves and the reels' boards listen).
+signal charms_changed()
+## The CURIOS stock or reroll price changed.
+signal shop_changed()
+## A spin package was bought: "full" or "short".
+signal spins_bought(kind: String, spins: int, tickets: int)
 ## Short floating text for whatever the player just tapped.
 signal tooltip(text: String)

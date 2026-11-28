@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"brass_knuckles"
+display_name = "BRASS KNUCKLES"
+description = "SPINS WITH 3 OR MORE LINES PAY X2."
+flavor = "FOR NEGOTIATING."
+rarity = 1
+price = 5
+atlas_index = 26
+params = {}
+trigger = &"brass_knuckles"

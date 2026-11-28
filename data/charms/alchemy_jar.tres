@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"alchemy_jar"
+display_name = "ALCHEMY JAR"
+description = "LEMONS AND CHERRIES ARE WORTH AS MUCH AS SEVENS."
+flavor = "LEAD INTO GOLD. FRUIT INTO SEVENS."
+rarity = 3
+price = 9
+atlas_index = 29
+params = {"value_set": {"lemon": 8, "cherry": 8}}
+trigger = &""

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"tally_chalk"
+display_name = "TALLY CHALK"
+description = "EVERY LOSING SPIN ADDS +0.1X TO ALL PAYOUTS. FOREVER."
+flavor = "KEEPING SCORE."
+rarity = 2
+price = 6
+atlas_index = 28
+params = {}
+trigger = &"tally_chalk"

@@ -65,6 +65,16 @@ const SPECS := {
 	"poster_missing": {"alpha_cut": true, "affine": 0.0},
 	"glass_green": {"emission": Color(0.04, 0.1, 0.05), "energy": 0.4},
 	"glass_brown": {"emission": Color(0.1, 0.06, 0.02), "energy": 0.4},
+	"btn_full": {"affine": 0.0, "tint": Color(1.15, 1.1, 1.1)},
+	"btn_short": {"affine": 0.0, "tint": Color(1.15, 1.1, 1.1)},
+	"btn_buy": {"affine": 0.0, "tint": Color(1.15, 1.1, 1.1)},
+	"btn_reroll": {"affine": 0.0, "tint": Color(1.15, 1.1, 1.1)},
+	"charms": {"alpha_cut": true, "affine": 0.0, "ao": 0.0, "tint": Color(1.2, 1.15, 1.1)},
+	"charm_edge": {"tex": "charms", "affine": 0.0, "ao": 0.0, "tint": Color(0.85, 0.8, 0.78)},
+	"marquee_shop": {"tex_emission": 0.6, "affine": 0.0, "ao": 0.0},
+	"price_card": {"affine": 0.0},
+	"velvet": {"ao": 0.4},
+	"sign_no_refunds": {"alpha_cut": true, "affine": 0.0},
 	"neon": {"tex": "white", "tint": Color(1.0, 0.35, 0.65), "emission": Color(1.0, 0.25, 0.6), "energy": 2.2, "ao": 0.0},
 }
 

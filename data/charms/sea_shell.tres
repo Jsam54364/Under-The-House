@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"sea_shell"
+display_name = "SEA SHELL"
+description = "THE BIGGEST LINE OF EVERY SPIN PAYS TWICE."
+flavor = "HOLD IT TO YOUR EAR. HEAR THE BELLS."
+rarity = 2
+price = 7
+atlas_index = 25
+params = {}
+trigger = &"sea_shell"

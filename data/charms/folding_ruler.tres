@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"folding_ruler"
+display_name = "FOLDING RULER"
+description = "FULL ROW +2X. QUAD +1X."
+flavor = "MEASURES TWICE. PAYS ONCE."
+rarity = 0
+price = 3
+atlas_index = 19
+params = {"pattern": {"row": 2.0, "quad": 1.0}}
+trigger = &""

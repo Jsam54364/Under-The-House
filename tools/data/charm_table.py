@@ -1,0 +1,91 @@
+"""The charm list, shared by the data writer (make_data.py), the pixel art
+(make_charms.py) and the Blender models (build_assets.py). The list order is the atlas
+order in assets/textures/charms.png.
+
+model: medal (octagon token), die, dice2 (a pair), bottle, jar, sprite (the pixel art
+extruded into a thin cut-out on a little plinth).
+rarity: 0 common, 1 uncommon, 2 rare, 3 legendary. price is in tickets.
+"""
+
+C, U, R, L = 0, 1, 2, 3
+
+CHARMS = [
+    # id, name, rarity, price, model, params, trigger, description, flavor
+    ("lemon_token", "LEMON TOKEN", C, 2, "medal", {"chance": {"lemon": 2.0}}, "",
+     "LEMONS LAND TWICE AS OFTEN.", "STILL STICKY."),
+    ("cherry_token", "CHERRY TOKEN", C, 2, "medal", {"chance": {"cherry": 2.0}}, "",
+     "CHERRIES LAND TWICE AS OFTEN.", "TWO ON A STEM. ALWAYS TWO."),
+    ("bell_token", "BELL TOKEN", C, 3, "medal", {"chance": {"bell": 2.0}}, "",
+     "BELLS LAND TWICE AS OFTEN.", "IT STILL RINGS AT NIGHT."),
+    ("shoe_token", "HORSESHOE TOKEN", U, 4, "medal", {"chance": {"horseshoe": 2.0}}, "",
+     "HORSESHOES LAND TWICE AS OFTEN.", "HUNG THE RIGHT WAY UP, FOR ONCE."),
+    ("diamond_token", "DIAMOND TOKEN", U, 4, "medal", {"chance": {"diamond": 2.0}}, "",
+     "DIAMONDS LAND TWICE AS OFTEN.", "CUT FROM A BOTTLE."),
+    ("key_token", "KEY TOKEN", U, 5, "medal", {"chance": {"key": 2.0}}, "",
+     "KEYS LAND TWICE AS OFTEN.", "NONE OF THEM FIT THE DOOR."),
+    ("seven_token", "SEVEN TOKEN", R, 6, "medal", {"chance": {"seven": 2.0}}, "",
+     "SEVENS LAND TWICE AS OFTEN.", "THE HOUSE HATES THIS ONE."),
+    ("lucky_paw", "LUCKY PAW", C, 3, "sprite", {"luck": 1.0}, "",
+     "+1 LUCK.", "NOT SO LUCKY FOR THE RABBIT."),
+    ("wishbone", "WISHBONE", U, 4, "sprite", {"luck": 3.0}, "wishbone",
+     "+3 LUCK. 1 IN 8 CHANCE TO SNAP AFTER EACH SPIN.", "MAKE IT QUICK."),
+    ("loaded_die", "LOADED DIE", U, 4, "die", {}, "loaded_die",
+     "+1 LUCK FOR EVERY LOSING SPIN IN A ROW (UP TO +6). A WIN RESETS IT.", "WEIGHTED TOWARD PATIENCE."),
+    ("black_cat", "BLACK CAT", R, 6, "sprite", {"luck": 4.0, "chance": {"eye": 1.5}}, "",
+     "+4 LUCK, BUT EYES LAND 50% MORE OFTEN.", "IT CROSSED YOUR PATH ON PURPOSE."),
+    ("blindfold", "BLINDFOLD", U, 4, "sprite", {"chance": {"eye": 0.4}}, "",
+     "EYES LAND MUCH LESS OFTEN.", "WHAT YOU CAN'T SEE CAN'T SEE YOU."),
+    ("snake_eyes", "SNAKE EYES", R, 6, "dice2", {}, "snake_eyes",
+     "EXACTLY TWO EYES ON THE REELS: THE SPIN PAYS X3.", "ONE MORE AND IT'S OVER."),
+    ("third_eye", "THIRD EYE", L, 10, "sprite", {"no_void": True}, "third_eye",
+     "EYES NEVER VOID A SPIN. EACH EYE ON THE REELS ADDS +1X TO THE PAYOUT.", "IT LOOKS BACK."),
+    ("gilded_lemon", "GILDED LEMON", C, 3, "sprite", {"value": {"lemon": 2}}, "",
+     "LEMONS ARE WORTH +2¢.", "SOUR, BUT EXPENSIVE."),
+    ("cherry_bomb", "CHERRY BOMB", U, 4, "sprite", {"value": {"cherry": 3}}, "",
+     "CHERRIES ARE WORTH +3¢.", "LIT. PROBABLY FINE."),
+    ("pawned_ring", "PAWNED RING", U, 5, "sprite", {"value": {"diamond": 4}}, "",
+     "DIAMONDS ARE WORTH +4¢.", "SHE SAID NO."),
+    ("skeleton_key", "SKELETON KEY", R, 6, "sprite", {"value": {"key": 5}}, "",
+     "KEYS ARE WORTH +5¢.", "OPENS EVERYTHING BUT THE EXIT."),
+    ("matchbook", "MATCHBOOK", R, 7, "sprite", {"value": {"seven": 7}}, "",
+     "SEVENS ARE WORTH +7¢.", "FROM A CASINO THAT BURNED DOWN."),
+    ("folding_ruler", "FOLDING RULER", C, 3, "sprite", {"pattern": {"row": 2.0, "quad": 1.0}}, "",
+     "FULL ROW +2X. QUAD +1X.", "MEASURES TWICE. PAYS ONCE."),
+    ("plumb_bob", "PLUMB BOB", C, 3, "sprite", {"pattern": {"pillar": 2.0}}, "",
+     "PILLAR +2X.", "STRAIGHT DOWN. LIKE YOUR LUCK."),
+    ("tiny_ladder", "TINY LADDER", U, 4, "sprite", {"pattern": {"fall": 2.0, "rise": 2.0}}, "",
+     "FALL AND RISE +2X.", "UP OR DOWN. MOSTLY DOWN."),
+    ("paper_crown", "PAPER CROWN", U, 5, "sprite", {"pattern": {"crown": 3.0, "fang": 3.0}}, "",
+     "CROWN AND FANG +3X.", "KING OF THE BASEMENT."),
+    ("smiley_pin", "SMILEY PIN", R, 6, "sprite", {"pattern": {"grin": 4.0, "scowl": 4.0}}, "",
+     "GRIN AND SCOWL +4X.", "HAVE A NICE DAY."),
+    ("pea_pod", "PEA POD", U, 4, "sprite", {"pattern": {"trio": 2.0}}, "",
+     "TRIO +2X.", "THREE TO A POD."),
+    ("sea_shell", "SEA SHELL", R, 7, "sprite", {}, "sea_shell",
+     "THE BIGGEST LINE OF EVERY SPIN PAYS TWICE.", "HOLD IT TO YOUR EAR. HEAR THE BELLS."),
+    ("brass_knuckles", "BRASS KNUCKLES", U, 5, "sprite", {}, "brass_knuckles",
+     "SPINS WITH 3 OR MORE LINES PAY X2.", "FOR NEGOTIATING."),
+    ("last_call", "LAST CALL", U, 5, "bottle", {}, "last_call",
+     "THE LAST SPIN OF EACH ROUND PAYS X3.", "ONE MORE FOR THE ROAD."),
+    ("tally_chalk", "TALLY CHALK", R, 6, "sprite", {}, "tally_chalk",
+     "EVERY LOSING SPIN ADDS +0.1X TO ALL PAYOUTS. FOREVER.", "KEEPING SCORE."),
+    ("alchemy_jar", "ALCHEMY JAR", L, 9, "jar", {"value_set": {"lemon": 8, "cherry": 8}}, "",
+     "LEMONS AND CHERRIES ARE WORTH AS MUCH AS SEVENS.", "LEAD INTO GOLD. FRUIT INTO SEVENS."),
+    ("coin_purse", "COIN PURSE", R, 7, "sprite", {"spins": 1}, "",
+     "+1 SPIN IN EVERY PACKAGE.", "THE STRINGS ARE SEWN SHUT."),
+    ("hourglass", "HOURGLASS", L, 10, "sprite", {"spins": 2}, "",
+     "+2 SPINS IN EVERY PACKAGE.", "BORROWED TIME."),
+    ("piggy_bank", "PIGGY BANK", U, 4, "sprite", {"interest": 0.05}, "",
+     "THE BANK PAYS +5% MORE INTEREST.", "SAVE YOUR PENNIES. FOR HIM."),
+    ("ticket_punch", "TICKET PUNCH", C, 3, "sprite", {"tickets_buy": 1}, "",
+     "+1 TICKET WHENEVER YOU BUY SPINS.", "CLICK."),
+    ("coupon", "COUPON", U, 4, "sprite", {"shop_discount": 1, "reroll_discount": 1}, "",
+     "CURIOS COST 1 TICKET LESS. REROLLS COST 1 LESS.", "EXPIRED. NOBODY CHECKS."),
+    ("gold_tooth", "GOLD TOOTH", R, 6, "sprite", {"deadline_tickets": 4}, "",
+     "+4 TICKETS WHENEVER YOU PAY A DEADLINE.", "THE HOUSE'S. YOU OWE IT BACK."),
+    ("fly_swatter", "FLY SWATTER", U, 4, "sprite", {"chance": {"lemon": 0.0}}, "",
+     "LEMONS NEVER LAND.", "THEY ATTRACT FLIES."),
+]
+
+IDS = [c[0] for c in CHARMS]
+MODELS = {c[0]: c[4] for c in CHARMS}

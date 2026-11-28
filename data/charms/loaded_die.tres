@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"loaded_die"
+display_name = "LOADED DIE"
+description = "+1 LUCK FOR EVERY LOSING SPIN IN A ROW (UP TO +6). A WIN RESETS IT."
+flavor = "WEIGHTED TOWARD PATIENCE."
+rarity = 1
+price = 4
+atlas_index = 9
+params = {}
+trigger = &"loaded_die"

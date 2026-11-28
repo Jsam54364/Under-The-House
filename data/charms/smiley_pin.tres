@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"smiley_pin"
+display_name = "SMILEY PIN"
+description = "GRIN AND SCOWL +4X."
+flavor = "HAVE A NICE DAY."
+rarity = 2
+price = 6
+atlas_index = 23
+params = {"pattern": {"grin": 4.0, "scowl": 4.0}}
+trigger = &""

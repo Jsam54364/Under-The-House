@@ -28,6 +28,7 @@ func setup(k: Kind, m: SlotMachine, tex: Texture2D) -> void:
 	atlas = tex
 	font = load("res://assets/fonts/debtor_bold.ttf")
 	EventBus.slot_mods_changed.connect(func() -> void: _dirty = true)
+	EventBus.charms_changed.connect(func() -> void: _dirty = true)
 
 
 func flash(key: Variant, seconds := 1.4) -> void:
@@ -68,7 +69,7 @@ func _draw_symbols() -> void:
 	var vals := machine.eff_values
 	var ch := machine.eff_chances
 	_center("SYMBOLS", 30, AMBER, 40)
-	var luck := float(GameState.slot_mods.get("luck", 0.0))
+	var luck := float(machine.eff_luck)
 	if luck != 0.0:
 		_text("LUCK %+d" % int(luck), Vector2(8, 46), Color(0.45, 0.95, 0.45), 20)
 	draw_line(Vector2(6, 38), Vector2(W - 6, 38), AMBER_DIM, 2.0)

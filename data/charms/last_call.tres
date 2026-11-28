@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"last_call"
+display_name = "LAST CALL"
+description = "THE LAST SPIN OF EACH ROUND PAYS X3."
+flavor = "ONE MORE FOR THE ROAD."
+rarity = 1
+price = 5
+atlas_index = 27
+params = {}
+trigger = &"last_call"

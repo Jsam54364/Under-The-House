@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"black_cat"
+display_name = "BLACK CAT"
+description = "+4 LUCK, BUT EYES LAND 50% MORE OFTEN."
+flavor = "IT CROSSED YOUR PATH ON PURPOSE."
+rarity = 2
+price = 6
+atlas_index = 10
+params = {"luck": 4.0, "chance": {"eye": 1.5}}
+trigger = &""

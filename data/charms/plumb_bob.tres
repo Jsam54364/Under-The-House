@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"plumb_bob"
+display_name = "PLUMB BOB"
+description = "PILLAR +2X."
+flavor = "STRAIGHT DOWN. LIKE YOUR LUCK."
+rarity = 0
+price = 3
+atlas_index = 20
+params = {"pattern": {"pillar": 2.0}}
+trigger = &""

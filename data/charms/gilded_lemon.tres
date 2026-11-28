@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"gilded_lemon"
+display_name = "GILDED LEMON"
+description = "LEMONS ARE WORTH +2¢."
+flavor = "SOUR, BUT EXPENSIVE."
+rarity = 0
+price = 3
+atlas_index = 14
+params = {"value": {"lemon": 2}}
+trigger = &""

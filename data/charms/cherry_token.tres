@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"cherry_token"
+display_name = "CHERRY TOKEN"
+description = "CHERRIES LAND TWICE AS OFTEN."
+flavor = "TWO ON A STEM. ALWAYS TWO."
+rarity = 0
+price = 2
+atlas_index = 1
+params = {"chance": {"cherry": 2.0}}
+trigger = &""

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"key"
 display_name = "Key"
-value = 5
+value = 6
 weight = 11.0
 atlas_index = 7
 color = Color(1, 0.8, 0.3, 1)

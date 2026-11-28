@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"wishbone"
+display_name = "WISHBONE"
+description = "+3 LUCK. 1 IN 8 CHANCE TO SNAP AFTER EACH SPIN."
+flavor = "MAKE IT QUICK."
+rarity = 1
+price = 4
+atlas_index = 8
+params = {"luck": 3.0}
+trigger = &"wishbone"

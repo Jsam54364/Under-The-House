@@ -2,7 +2,8 @@ class_name SlotScreen
 extends Node2D
 ## The slot machine's CRT, drawn into a 384x256 SubViewport: five reel strips that
 ## scroll, slow down and thunk to a stop one by one, then winning lines blink in turn
-## with their payouts, and the win total rolls up.
+## with their payouts, and the win total rolls up. At the start of a round it shows the
+## two spin packages instead (FULL or SHORT) until one is bought.
 
 signal reel_stopped(col: int)
 signal all_stopped
@@ -36,8 +37,10 @@ var _last_cell: Array[int] = []
 var _time := 0.0
 var _spin_time := 0.0
 
-var bet := 1
 var hand := 0
+var round_text := ""
+## Spin packages on offer ([] when spins are already bought), see GameState.spin_offers().
+var offers: Array = []
 var plays := 0
 var plays_max := 7
 var win_shown := 0.0
@@ -171,14 +174,17 @@ func _draw() -> void:
 	# Faint phosphor grid.
 	for y in range(0, H, 4):
 		draw_line(Vector2(0, y), Vector2(W, y), Color(0.08, 0.04, 0.02), 2.0)
-	# Header: coins in hand and the bet.
+	# Header: coins in hand and the round.
 	_text("HAND %s¢" % Fmt.coins(hand), Vector2(12, 30), AMBER, 20)
-	var bet_txt := "BET %s¢" % Fmt.coins(bet)
-	_text(bet_txt, Vector2(W - 12 - _width(bet_txt, 20), 30), AMBER, 20)
-	# Footer: plays left as lamps, and the last win.
-	_text("PLAYS", Vector2(12, H - 8), AMBER_DIM, 20)
+	_text(round_text, Vector2(W - 12 - _width(round_text, 20), 30), AMBER_DIM, 20)
+	if not offers.is_empty():
+		_draw_offers()
+		return
+	# Footer: spins left as lamps, and the last win.
+	_text("SPINS", Vector2(12, H - 8), AMBER_DIM, 20)
+	var lamp_w := mini(14, int(170.0 / maxf(1.0, plays_max)))
 	for i in plays_max:
-		draw_rect(Rect2(92 + i * 14, H - 22, 10, 14), AMBER if i < plays else Color(0.18, 0.1, 0.04))
+		draw_rect(Rect2(92 + i * lamp_w, H - 22, lamp_w - 4, 14), AMBER if i < plays else Color(0.18, 0.1, 0.04))
 	var win_txt := "WIN %s¢" % Fmt.coins(int(round(win_shown)))
 	_text(win_txt, Vector2(W - 12 - _width(win_txt, 20), H - 8), AMBER if win_shown > 0 else AMBER_DIM, 20)
 	# Reel frames.
@@ -206,6 +212,34 @@ func _draw() -> void:
 		_text(msg, Vector2((W - _width(msg, 20)) / 2, H - 32), message_color, 20)
 	if void_flash > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(0.6, 0.0, 0.25, void_flash * 0.45))
+
+
+## Round start: the two packages side by side, pointing down at their buttons.
+func _draw_offers() -> void:
+	var title := "BUY YOUR SPINS"
+	var blink := int(_time * 2.0) % 2 == 0
+	_text(title, Vector2((W - _width(title, 20)) / 2, 60), AMBER if blink else AMBER_DIM, 20)
+	var pw := 172.0
+	var gap := 8.0
+	var x0 := (W - pw * 2 - gap) / 2.0
+	for i in offers.size():
+		var o: Dictionary = offers[i]
+		var r := Rect2(x0 + i * (pw + gap), 70, pw, 150)
+		var ok: bool = o["affordable"]
+		var edge := AMBER if ok else Color(0.55, 0.18, 0.1)
+		draw_rect(r, Color(0.07, 0.04, 0.02))
+		draw_rect(r, edge, false, 2.0)
+		var kind_t: String = String(o["kind"]).to_upper()
+		_text(kind_t, Vector2(r.position.x + (pw - _width(kind_t, 40)) / 2, r.position.y + 36), edge, 40)
+		var sp := "%d SPINS" % int(o["spins"])
+		_text(sp, Vector2(r.position.x + (pw - _width(sp, 20)) / 2, r.position.y + 62), AMBER, 20)
+		var cost := "%s¢" % Fmt.coins(int(o["cost"]))
+		_text(cost, Vector2(r.position.x + (pw - _width(cost, 40)) / 2, r.position.y + 108),
+			Color(1.0, 0.9, 0.6) if ok else Color(1.0, 0.35, 0.25), 40)
+		var tk := "+%d ¤" % int(o["tickets"])
+		_text(tk, Vector2(r.position.x + (pw - _width(tk, 20)) / 2, r.position.y + 138), Color(0.75, 0.95, 0.3), 20)
+	var hint := "▼ PRESS FULL OR SHORT ▼"
+	_text(hint, Vector2((W - _width(hint, 20)) / 2, H - 14), AMBER if not blink else AMBER_DIM, 20)
 
 
 func _draw_reel(c: int, x: float) -> void:

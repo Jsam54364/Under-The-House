@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"snake_eyes"
+display_name = "SNAKE EYES"
+description = "EXACTLY TWO EYES ON THE REELS: THE SPIN PAYS X3."
+flavor = "ONE MORE AND IT'S OVER."
+rarity = 2
+price = 6
+atlas_index = 12
+params = {}
+trigger = &"snake_eyes"

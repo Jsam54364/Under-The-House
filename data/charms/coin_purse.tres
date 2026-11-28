@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"coin_purse"
+display_name = "COIN PURSE"
+description = "+1 SPIN IN EVERY PACKAGE."
+flavor = "THE STRINGS ARE SEWN SHUT."
+rarity = 2
+price = 7
+atlas_index = 30
+params = {"spins": 1}
+trigger = &""

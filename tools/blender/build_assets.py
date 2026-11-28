@@ -16,6 +16,7 @@ Every machine is modelled with its front facing Blender -Y, origin at floor cent
 """
 import math
 import os
+import sys
 
 import bpy  # noqa: E402  (bpy must be imported before bmesh)
 import bmesh
@@ -43,7 +44,8 @@ STATIONS = [
     ("House", 64.0, 2.05),
     ("Blackjack", 122.0, 1.45),
     ("Roulette", 196.0, 1.5),
-    ("Poker", 276.0, 1.35),
+    ("Poker", 262.0, 1.45),
+    ("Shop", 290.0, 2.15),
 ]
 
 
@@ -329,9 +331,10 @@ def build_slots(root):
     bc.sphere(0.06, (0, 0, 0.05), "beacon", segs=10, rings=5, scale=(1, 1, 1.1))
     bc.build(root, loc=(0, 0.04, 1.98))
 
-    # Big square buttons on the console (CloverPit-style): bet down, bet up, max, spin.
-    for name, x, size, cap in (("BtnBetDown", -0.3, 0.115, "btn_bet_down"), ("BtnBetUp", -0.165, 0.115, "btn_bet_up"),
-                               ("BtnBetMax", -0.03, 0.115, "btn_max"), ("BtnSpin", 0.24, 0.14, "btn_spin")):
+    # Big square buttons on the console (CloverPit-style): buy a FULL or SHORT spin
+    # package at the start of a round, then SPIN.
+    for name, x, size, cap in (("BtnFull", -0.27, 0.13, "btn_full"), ("BtnShort", -0.1, 0.13, "btn_short"),
+                               ("BtnSpin", 0.24, 0.14, "btn_spin")):
         bt = MB(name)
         hs = size / 2
         bt.box((size + 0.02, size + 0.02, 0.012), (0, 0, -0.02), "hazard" if name != "BtnSpin" else "chrome")
@@ -357,6 +360,23 @@ def build_slots(root):
                 bd.sphere(0.022, (x, -0.01, z), "bulb", segs=6, rings=3)
         bd.quad([(-bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, -bh / 2), (bw / 2, -0.006, bh / 2), (-bw / 2, -0.006, bh / 2)], mat)
         bd.build(root, loc=(side * 0.86, -0.18, 1.34), rot=(0, 0, -side * 0.6))
+        # Charm shelf hanging under the board on two rods: four charms each side. Its own
+        # object, so the board's tap box doesn't swallow taps on the charms.
+        sz = -0.56
+        sh = MB(name.replace("Board", "Shelf"))
+        for x in (-0.27, 0.27):
+            sh.box((0.016, 0.016, 0.15), (x, 0.0, -0.475), "chrome")
+        sh.box((0.6, 0.14, 0.022), (0, -0.05, sz), "wood_dark", bevel=0.004)
+        sh.box((0.61, 0.012, 0.03), (0, -0.122, sz - 0.002), "brass", bevel=0.003)
+        sh.box((0.6, 0.012, 0.05), (0, 0.016, sz + 0.03), "wood_dark")
+        sh.build(root, loc=(side * 0.86, -0.18, 1.34), rot=(0, 0, -side * 0.6))
+        rz = -side * 0.6
+        for k, lx in enumerate((-0.2, -0.067, 0.067, 0.2)):
+            ly, lz = -0.055, sz + 0.011
+            wx = side * 0.86 + lx * math.cos(rz) - ly * math.sin(rz)
+            wy = -0.18 + lx * math.sin(rz) + ly * math.cos(rz)
+            idx = k + (0 if side < 0 else 4)
+            empty("CharmSlot%d" % idx, (wx, wy, 1.34 + lz), rot=(0, 0, rz), parent=root)
 
     empty("CoinSpawn", (0, -0.33, 0.76), parent=root)
     # Collision for coins: tray floor, lips and the cabinet front.
@@ -648,6 +668,78 @@ def build_poker(root):
     sign.build(root)
 
 
+def build_shop(root):
+    """CURIOS: a teal vending cabinet with four lit niches of charms behind a chrome
+    frame, a BUY button under each, a REROLL button and a pickup flap."""
+    b = MB("ShopBody")
+    b.box((0.88, 0.56, 0.06), (0, 0, 0.03), "chrome", bevel=0.005)
+    b.box((0.84, 0.52, 0.82), (0, 0, 0.47), "paint_teal", bevel=0.012)
+    # Pickup flap with a chrome frame.
+    b.box((0.44, 0.02, 0.2), (-0.12, -0.262, 0.3), "chrome", bevel=0.004)
+    b.quad([(-0.32, -0.274, 0.22), (0.08, -0.274, 0.22), (0.08, -0.274, 0.38), (-0.32, -0.274, 0.38)], "glass_dark")
+    b.box((0.16, 0.02, 0.03), (-0.12, -0.282, 0.36), "chrome", bevel=0.004)
+    # Ticket slot plate.
+    b.box((0.09, 0.02, 0.16), (0.3, -0.262, 0.32), "chrome", bevel=0.004)
+    b.box((0.012, 0.012, 0.08), (0.3, -0.274, 0.34), "black")
+    # Angled console for the BUY buttons.
+    b.box((0.84, 0.2, 0.04), (0, -0.2, 0.9), "paint_black", rot=(0.96, 0, 0), bevel=0.006)
+    # Display section: side walls, back velvet, niche floor and dividers.
+    b.box((0.03, 0.5, 0.66), (-0.405, 0.0, 1.3), "paint_teal", bevel=0.006)
+    b.box((0.03, 0.5, 0.66), (0.405, 0.0, 1.3), "paint_teal", bevel=0.006)
+    b.box((0.84, 0.04, 0.66), (0, 0.23, 1.3), "paint_teal")
+    b.quad([(-0.39, 0.205, 0.98), (0.39, 0.205, 0.98), (0.39, 0.205, 1.62), (-0.39, 0.205, 1.62)], "velvet",
+           uvs=((0, 0), (0, 0), (3.0, 2.5), (0, 0)))
+    b.box((0.84, 0.48, 0.03), (0, -0.01, 0.985), "velvet", unit_uv=True)
+    b.box((0.84, 0.48, 0.03), (0, -0.01, 1.625), "paint_teal")
+    b.box((0.86, 0.035, 0.035), (0, -0.255, 1.625), "chrome", bevel=0.005)
+    b.box((0.86, 0.035, 0.035), (0, -0.255, 0.985), "chrome", bevel=0.005)
+    xs = [-0.3075, -0.1025, 0.1025, 0.3075]
+    for x in (-0.41, -0.205, 0.0, 0.205, 0.41):
+        b.box((0.016, 0.46, 0.64), (x, -0.02, 1.3), "chrome" if abs(x) < 0.4 else "paint_teal")
+        b.box((0.03, 0.03, 0.66), (x, -0.255, 1.3), "chrome", bevel=0.004)
+    for x in xs:
+        b.box((0.11, 0.09, 0.03), (x, -0.06, 1.015), "wood_dark", bevel=0.004)
+        b.box((0.12, 0.01, 0.012), (x, -0.106, 1.02), "brass")
+        b.quad([(x - 0.065, -0.274, 0.952), (x + 0.065, -0.274, 0.952), (x + 0.065, -0.274, 1.0), (x - 0.065, -0.274, 1.0)],
+               "price_card")
+        b.sphere(0.018, (x, -0.17, 1.59), "bulb", segs=6, rings=3)
+        b.cyl(0.025, 0.02, (x, -0.17, 1.605), "chrome", segs=6)
+    # Marquee housing.
+    b.box((0.9, 0.52, 0.32), (0, 0.0, 1.8), "paint_teal", bevel=0.012)
+    b.box((0.94, 0.56, 0.035), (0, 0.0, 1.975), "chrome", bevel=0.006)
+    b.box((0.94, 0.56, 0.03), (0, 0.0, 1.645), "chrome", bevel=0.006)
+    b.build(root)
+    m = MB("ShopMarquee")
+    m.quad([(-0.42, -0.264, 1.675), (0.42, -0.264, 1.675), (0.42, -0.264, 1.925), (-0.42, -0.264, 1.925)], "marquee_shop")
+    m.build(root)
+    sign = MB("ShopSign")
+    sign.quad([(-0.4, -0.2635, 0.58), (-0.2, -0.2635, 0.58), (-0.2, -0.2635, 0.68), (-0.4, -0.2635, 0.68)], "sign_no_refunds")
+    sign.build(root)
+    for i, x in enumerate(xs):
+        empty("ShopSlot%d" % i, (x, -0.06, 1.03), parent=root)
+        empty("PriceTag%d" % i, (x, -0.279, 0.976), parent=root)
+        bt = MB("BtnBuy%d" % i)
+        size = 0.12
+        hs = size / 2
+        bt.box((size + 0.02, size + 0.02, 0.012), (0, 0, -0.02), "hazard")
+        bt.box((size, size, 0.035), (0, 0, 0.0), "paint_black", bevel=0.006)
+        bt.quad([(-hs + 0.004, -hs + 0.004, 0.0215), (hs - 0.004, -hs + 0.004, 0.0215), (hs - 0.004, hs - 0.004, 0.0215),
+                 (-hs + 0.004, hs - 0.004, 0.0215)], "btn_buy")
+        h = 0.041
+        bt.build(root, loc=(x, -0.2 - math.sin(0.96) * h, 0.9 + math.cos(0.96) * h), rot=(0.96, 0, 0))
+    # REROLL: a big button on the front of the cabinet, facing you.
+    rr = MB("BtnReroll")
+    size = 0.15
+    hs = size / 2
+    rr.box((size + 0.024, size + 0.024, 0.012), (0, 0, -0.02), "chrome")
+    rr.box((size, size, 0.035), (0, 0, 0.0), "paint_black", bevel=0.006)
+    rr.quad([(-hs + 0.004, -hs + 0.004, 0.0215), (hs - 0.004, -hs + 0.004, 0.0215), (hs - 0.004, hs - 0.004, 0.0215),
+             (-hs + 0.004, hs - 0.004, 0.0215)], "btn_reroll")
+    rr.build(root, loc=(0.24, -0.29, 0.62), rot=(math.pi / 2, 0, 0))
+    empty("RerollTag", (0.24, -0.27, 0.735), parent=root)
+    colbox("ShopCol", (0.84, 0.52, 1.95), (0, 0, 0.98), root)
+
+
 def build_room(root):
     H, R = ROOM_H, ROOM_HALF
     f = MB("Floor")
@@ -784,7 +876,7 @@ def build_room(root):
     junk.tube([(2.15, 2.2, 0.2), (1.7, 2.0, 0.05)], 0.03, "chrome", segs=5)
     junk.build(root)
 
-    empty("Chalk", (-1.55, R - 0.012, 1.5), rot=(math.pi / 2, 0, 0), parent=root)
+    empty("Chalk", (0.95, R - 0.012, 2.02), rot=(math.pi / 2, 0, 0), parent=root)
     build_details(root)
     empty("Drip", (2.25, -1.25, H - 0.01), parent=root)
 
@@ -861,7 +953,7 @@ def build_details(root):
 
     d = MB("Clutter")
     # Ashtray stand by the stool.
-    ax, ay = -0.5, 0.55
+    ax, ay = 0.55, -0.35
     d.cyl(0.13, 0.02, (ax, ay, 0.01), "chrome", segs=10)
     d.cyl(0.015, 0.6, (ax, ay, 0.31), "chrome", segs=6)
     d.cyl(0.11, 0.04, (ax, ay, 0.63), "chrome", r2=0.12, segs=10)
@@ -878,7 +970,7 @@ def build_details(root):
         d.cyl(0.006, 0.035, (px, py, 0.006), "plastic_white", rot=(0, math.pi / 2, rnd.uniform(0, 6.28)), segs=5)
 
     # Side table with a drink, a bottle and a short chip stack.
-    tx, ty = -1.05, -0.62
+    tx, ty = -2.3, -0.85
     d.cyl(0.25, 0.03, (tx, ty, 0.62), "wood_dark", segs=12)
     d.cyl(0.03, 0.6, (tx, ty, 0.31), "chrome", segs=6)
     d.cyl(0.18, 0.02, (tx, ty, 0.01), "chrome", segs=10)
@@ -988,10 +1080,10 @@ def build_details(root):
     ph.build(root)
 
     # Mousetrap with cheese near the poker cabinet.
-    d.box((0.1, 0.05, 0.012), (-1.95, -0.25, 0.006), "wood_light")
-    d.tube([(-1.99, -0.27, 0.014), (-1.91, -0.27, 0.014), (-1.91, -0.23, 0.014), (-1.99, -0.23, 0.014)], 0.002, "chrome",
+    d.box((0.1, 0.05, 0.012), (-2.05, 0.35, 0.006), "wood_light")
+    d.tube([(-2.09, 0.33, 0.014), (-2.01, 0.33, 0.014), (-2.01, 0.37, 0.014), (-2.09, 0.37, 0.014)], 0.002, "chrome",
            segs=3, closed=True)
-    d.box((0.025, 0.02, 0.015), (-1.93, -0.25, 0.019), "plastic_yellow")
+    d.box((0.025, 0.02, 0.015), (-2.03, 0.35, 0.019), "plastic_yellow")
 
     # Light switch by the door, coins dropped by The House.
     d.box((0.07, 0.02, 0.11), (0.85, -R + 0.01, 1.2), "plastic_white", bevel=0.004)
@@ -1054,6 +1146,204 @@ def build_details(root):
     tv.cyl(0.015, 0.03, (0.16, -0.155, -0.08), "chrome", rot=(math.pi / 2, 0, 0), segs=6)
     tv.build(root, loc=(-2.17, -2.17, 1.25), rot=(0, 0, 2.36))
 
+
+
+# --------------------------------------------------------------------------- charms
+
+CHARM_SIZE = 0.11          # a 32 px sprite is this tall/wide (metres)
+PLINTH_H = 0.014
+
+
+def _atlas():
+    import numpy as np
+    from PIL import Image
+    im = np.array(Image.open(os.path.join(ROOT, "assets", "textures", "charms.png")).convert("RGBA"))
+    return im, im.shape[1], im.shape[0]
+
+
+def _cell_uv(index, px, py, w, h):
+    """Atlas pixel coords inside a cell -> Blender UV (v up)."""
+    r, c = divmod(index, 8)
+    return ((c * 32 + px) / w, 1.0 - (r * 32 + py) / h)
+
+
+def _plinth(mb, w=0.08, d=0.045):
+    mb.box((w, d, PLINTH_H), (0, 0, PLINTH_H / 2), "wood_dark", bevel=0.003)
+    mb.box((w + 0.004, 0.004, 0.005), (0, -d / 2 - 0.001, PLINTH_H - 0.004), "brass")
+
+
+def _sprite(mb, index, alpha, w, h, base_z):
+    """Extrude a 32x32 cut-out: front and back quads with the art (alpha-cut) and a
+    side wall along every opaque/transparent edge, coloured by its pixel."""
+    r0, c0 = divmod(index, 8)
+    a = alpha[r0 * 32:(r0 + 1) * 32, c0 * 32:(c0 + 1) * 32] > 127
+    rows = [r for r in range(32) if a[r].any()]
+    cols = [c for c in range(32) if a[:, c].any()]
+    rmin, rmax, cmin, cmax = min(rows), max(rows), min(cols), max(cols)
+    px = CHARM_SIZE / 32.0
+    t = px * 1.0  # half thickness: the cut-out is two pixels thick
+
+    def X(c):
+        return (c - 16) * px
+
+    def Z(r):
+        return base_z + (rmax + 1 - r) * px
+
+    def uv(cx, cy):
+        return _cell_uv(index, cx, cy, w, h)
+
+    bm, uvl = mb.bm, mb.uv
+    # Front (faces -Y) and back (faces +Y), covering the opaque bounding box.
+    for y, flip in ((-t, False), (t, True)):
+        corners = [(cmin, rmax + 1), (cmax + 1, rmax + 1), (cmax + 1, rmin), (cmin, rmin)]
+        verts = [bm.verts.new((X(c), y, Z(r))) for c, r in corners]
+        if flip:
+            verts = list(reversed(verts))
+            corners = list(reversed(corners))
+        f = bm.faces.new(verts)
+        f[mb.explicit] = 1
+        f.material_index = mb.mi("charms")
+        for loop, (c, r) in zip(f.loops, corners):
+            loop[uvl].uv = uv(c, r)
+    # Side walls.
+    edge_mat = mb.mi("charm_edge")
+    for r in range(32):
+        for c in range(32):
+            if not a[r, c]:
+                continue
+            cu = uv(c + 0.5, r + 0.5)
+            for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < 32 and 0 <= nc < 32 and a[nr, nc]:
+                    continue
+                if dc == 1:
+                    p0, p1 = (X(c + 1), Z(r + 1)), (X(c + 1), Z(r))
+                elif dc == -1:
+                    p0, p1 = (X(c), Z(r)), (X(c), Z(r + 1))
+                elif dr == 1:
+                    p0, p1 = (X(c), Z(r + 1)), (X(c + 1), Z(r + 1))
+                else:
+                    p0, p1 = (X(c + 1), Z(r)), (X(c), Z(r))
+                vs = [bm.verts.new((p0[0], -t, p0[1])), bm.verts.new((p1[0], -t, p1[1])),
+                      bm.verts.new((p1[0], t, p1[1])), bm.verts.new((p0[0], t, p0[1]))]
+                f = bm.faces.new(vs)
+                f[mb.explicit] = 1
+                f.material_index = edge_mat
+                for loop in f.loops:
+                    loop[uvl].uv = cu
+
+
+def _medal(mb, index, w, h):
+    """Octagonal token standing in a little wooden stand, its face from the atlas."""
+    _plinth(mb, 0.07, 0.035)
+    rad = 0.048
+    cz = PLINTH_H + rad - 0.004
+    t = 0.0065
+    n = 8
+    ring_pts = [(math.cos(math.pi / 8 + k * 2 * math.pi / n) * rad, math.sin(math.pi / 8 + k * 2 * math.pi / n) * rad)
+                for k in range(n)]
+    bm, uvl = mb.bm, mb.uv
+
+    def uv(x, z):
+        return _cell_uv(index, 16 + x / rad * 16.4, 16 - (z) / rad * 16.4, w, h)
+
+    for y, flip in ((-t, False), (t, True)):
+        vs = [bm.verts.new((x, y, cz + z)) for x, z in ring_pts]
+        pts = ring_pts
+        if not flip:
+            vs = list(reversed(vs))
+            pts = list(reversed(pts))
+        f = bm.faces.new(vs)
+        f[mb.explicit] = 1
+        f.material_index = mb.mi("charms")
+        for loop, (x, z) in zip(f.loops, pts):
+            loop[uvl].uv = uv(x, z)
+    rim_uv = _cell_uv(index, 16.5, 1.5, w, h)
+    for k in range(n):
+        x0, z0 = ring_pts[k]
+        x1, z1 = ring_pts[(k + 1) % n]
+        vs = [bm.verts.new((x0, -t, cz + z0)), bm.verts.new((x0, t, cz + z0)), bm.verts.new((x1, t, cz + z1)),
+              bm.verts.new((x1, -t, cz + z1))]
+        f = bm.faces.new(vs)
+        f[mb.explicit] = 1
+        f.material_index = mb.mi("charm_edge")
+        for loop in f.loops:
+            loop[uvl].uv = rim_uv
+
+
+def _die(mb, index, w, h, size, loc, yaw):
+    bm, uvl = mb.bm, mb.uv
+    before = set(bm.faces)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=MB._m(loc, (0, 0, yaw), (size, size, size)))
+    for f in [f for f in bm.faces if f not in before]:
+        f[mb.explicit] = 1
+        f.material_index = mb.mi("charms")
+        for loop, (u, v) in zip(f.loops, ((0, 0), (32, 0), (32, 32), (0, 32))):
+            loop[uvl].uv = _cell_uv(index, u, v, w, h)
+
+
+def _lathe(mb, index, w, h, profile, segs=8):
+    """Revolve a profile [(radius, z, cell_row)] into a cylinder-ish shape whose sides
+    wrap the cell's columns around it (u = 0.5 faces the front, -Y)."""
+    bm, uvl = mb.bm, mb.uv
+    mat = mb.mi("charms")
+
+    def ang(u):
+        return -math.pi / 2 + (u - 0.5) * 2 * math.pi
+
+    for i in range(len(profile) - 1):
+        r0, z0, v0 = profile[i]
+        r1, z1, v1 = profile[i + 1]
+        for k in range(segs):
+            u0, u1 = k / segs, (k + 1) / segs
+            pts = [(r0, z0, u0, v0), (r0, z0, u1, v0), (r1, z1, u1, v1), (r1, z1, u0, v1)]
+            vs = [bm.verts.new((math.cos(ang(u)) * r, math.sin(ang(u)) * r, z)) for r, z, u, _ in pts]
+            if (r0 == 0 and r1 == 0):
+                continue
+            f = bm.faces.new(vs)
+            f[mb.explicit] = 1
+            f.material_index = mat
+            for loop, (_, _, u, v) in zip(f.loops, pts):
+                loop[uvl].uv = _cell_uv(index, u * 32, v, w, h)
+    # Top cap.
+    r, z, v = profile[-1]
+    if r > 0:
+        vs = [bm.verts.new((math.cos(ang(k / segs)) * r, math.sin(ang(k / segs)) * r, z)) for k in range(segs)]
+        f = bm.faces.new(vs)
+        f[mb.explicit] = 1
+        f.material_index = mat
+        for loop in f.loops:
+            loop[uvl].uv = _cell_uv(index, 16, v + 0.5, w, h)
+
+
+def build_charms():
+    """One object per charm, origin at the bottom centre, front facing -Y."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "data"))
+    from charm_table import CHARMS
+    atlas, w, h = _atlas()
+    alpha = atlas[:, :, 3]
+    root = empty("Charms")
+    for i, c in enumerate(CHARMS):
+        cid, model = c[0], c[4]
+        mb = MB("Charm_" + cid)
+        if model == "sprite":
+            _plinth(mb)
+            _sprite(mb, i, alpha, w, h, PLINTH_H)
+        elif model == "medal":
+            _medal(mb, i, w, h)
+        elif model == "die":
+            _die(mb, i, w, h, 0.05, (0, 0, 0.025), 0.35)
+        elif model == "dice2":
+            _die(mb, i, w, h, 0.042, (-0.026, 0.004, 0.021), 0.25)
+            _die(mb, i, w, h, 0.042, (0.028, -0.006, 0.021), -0.4)
+        elif model == "bottle":
+            _lathe(mb, i, w, h, [(0.0, 0.0, 31.5), (0.027, 0.0, 31.5), (0.027, 0.075, 8.0), (0.012, 0.09, 4.0),
+                                 (0.011, 0.112, 3.0), (0.013, 0.114, 1.0), (0.013, 0.122, 0.5)])
+        elif model == "jar":
+            _lathe(mb, i, w, h, [(0.0, 0.0, 31.5), (0.034, 0.0, 31.5), (0.035, 0.07, 7.0), (0.03, 0.078, 6.5),
+                                 (0.037, 0.08, 5.5), (0.037, 0.094, 1.0), (0.012, 0.098, 0.5), (0.012, 0.106, 0.5)])
+        mb.build(root)
+    return root
 
 
 # --------------------------------------------------------------------------- pipeline
@@ -1128,7 +1418,7 @@ def main():
 
     groups = {}
     builders = {"Slots": build_slots, "House": build_house, "Blackjack": build_blackjack,
-                "Roulette": build_roulette, "Poker": build_poker}
+                "Roulette": build_roulette, "Poker": build_poker, "Shop": build_shop}
     for name, bearing, dist in STATIONS:
         loc, rot = station_xform(bearing, dist)
         empty("Anchor_" + name, loc, rot, parent=room)
@@ -1140,9 +1430,14 @@ def main():
 
     export(room, "room.glb")
     files = {"Slots": "slots.glb", "House": "house.glb", "Blackjack": "blackjack.glb", "Roulette": "roulette.glb",
-             "Poker": "poker.glb"}
+             "Poker": "poker.glb", "Shop": "shop.glb"}
     for name, g in groups.items():
         export(g, files[name])
+
+    # Charms: built after the bake (no room around them to shade them), exported together.
+    bpy.ops.object.select_all(action="DESELECT")
+    charms = build_charms()
+    export(charms, "charms.glb")
 
     # The coin is tiny and free-floating: build and export it on its own.
     bpy.ops.object.select_all(action="DESELECT")

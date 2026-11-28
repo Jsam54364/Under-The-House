@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"key_token"
+display_name = "KEY TOKEN"
+description = "KEYS LAND TWICE AS OFTEN."
+flavor = "NONE OF THEM FIT THE DOOR."
+rarity = 1
+price = 5
+atlas_index = 5
+params = {"chance": {"key": 2.0}}
+trigger = &""

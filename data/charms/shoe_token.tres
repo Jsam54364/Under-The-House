@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"shoe_token"
+display_name = "HORSESHOE TOKEN"
+description = "HORSESHOES LAND TWICE AS OFTEN."
+flavor = "HUNG THE RIGHT WAY UP, FOR ONCE."
+rarity = 1
+price = 4
+atlas_index = 3
+params = {"chance": {"horseshoe": 2.0}}
+trigger = &""

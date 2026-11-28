@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharmData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/charm_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"coupon"
+display_name = "COUPON"
+description = "CURIOS COST 1 TICKET LESS. REROLLS COST 1 LESS."
+flavor = "EXPIRED. NOBODY CHECKS."
+rarity = 1
+price = 4
+atlas_index = 34
+params = {"shop_discount": 1, "reroll_discount": 1}
+trigger = &""

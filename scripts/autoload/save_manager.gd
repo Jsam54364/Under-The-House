@@ -115,3 +115,7 @@ func _read(path: String) -> Variant:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_meta()
+		# Mid-spin saves would lose the result; the last save (before the spin) replays
+		# the same spin deterministically instead, so only save when nothing is resolving.
+		if GameState.run_active and not GameState.busy:
+			save_run()

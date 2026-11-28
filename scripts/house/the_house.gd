@@ -3,7 +3,7 @@ extends GameMachine
 ## The grinning coin-op register that owns your debt. Everything is done on the machine:
 ##   ALL / 1/2 keys   deposit coins into its mouth (banked coins earn interest, pay debt)
 ##   PAY key          pay the deadline early (bonus tickets)
-##   Crank            end the round (crank twice if you still have plays)
+##   Crank            end the round (crank twice if you still have spins)
 ##   Eyes             poke them, if you dare
 ## Its forehead CRT shows the debt, the bank, coins in hand and tickets, and plays the
 ## round summary. It talks in pitched-down gibberish and its jaw chomps.
@@ -154,10 +154,10 @@ func do_action(id: StringName) -> void:
 			else:
 				EventBus.tooltip.emit("LAST ROUND: TURN THE CRANK TO SETTLE")
 		&"end_round":
-			if GameState.plays_left > 0 and not _confirm_end:
+			if (GameState.plays_left > 0 or GameState.needs_spins) and not _confirm_end:
 				_confirm_end = true
 				_turn_crank(0.35)
-				EventBus.tooltip.emit("%d PLAYS LEFT. CRANK AGAIN TO END THE ROUND." % GameState.plays_left)
+				EventBus.tooltip.emit(("%d SPINS LEFT" % GameState.plays_left if not GameState.needs_spins else "NO SPINS BOUGHT YET") + ". CRANK AGAIN TO END THE ROUND.")
 				get_tree().create_timer(4.0).timeout.connect(func(): _confirm_end = false)
 				return
 			_confirm_end = false
